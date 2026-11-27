@@ -1,0 +1,517 @@
+openapi: 3.1.0
+info:
+  # Do not change the title, if the title changes, the import paths will be broken
+  title: Api
+  version: 0.1.0
+  description: API specification
+servers:
+  - url: /api
+    description: Base API path
+tags:
+  - name: health
+    description: Health operations
+paths:
+  /portal/diagnostics/runtime:
+    get:
+      operationId: getPortalRuntimeDiagnostics
+      tags: [portal]
+      responses:
+        "200":
+          description: Administrator-only read-only diagnostics from the responding process. Dependency failures do not change the primary database.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RuntimeDiagnosticsResponse"
+        "401":
+          description: Sign-in required.
+        "403":
+          description: Administrator with completed password change required.
+  /portal/config:
+    get:
+      operationId: getPortalConfig
+      tags: [portal]
+      responses:
+        "200":
+          description: Public portal configuration with the canonical certificate verification address.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PortalConfigResponse"
+  /portal/invitations/config:
+    get:
+      operationId: getPortalInvitationConfig
+      tags: [portal]
+      responses:
+        "200":
+          description: Safe status of training notification configuration for administrators.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PortalInvitationConfigResponse"
+        "403":
+          description: Administrator access required.
+  /portal/invitations/retry:
+    post:
+      operationId: retryPortalInvitations
+      tags: [portal]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RetryPortalInvitationsInput"
+      responses:
+        "200":
+          description: Per-enrollment notification results.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PortalInvitationRetryBatch"
+        "403":
+          description: Administrator access required.
+  /portal/files/{id}:
+    get:
+      operationId: downloadPortalFile
+      tags: [portal]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Authorized private file; video requests also support byte ranges (206).
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+  /portal/enrollments/{enrollmentId}/lessons/{lessonId}/materials/{materialIndex}/view:
+    get:
+      operationId: viewPortalLessonMaterial
+      tags: [portal]
+      parameters:
+        - name: enrollmentId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: lessonId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: materialIndex
+          in: path
+          required: true
+          schema: { type: integer, minimum: 0 }
+      responses:
+        "200":
+          description: Enrollment-scoped PDF opened inline; a successful response records material access and can complete the lesson.
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+  /portal/certificates/{id}/download:
+    get:
+      operationId: downloadPortalCertificate
+      tags: [portal]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Authorized PDF certificate.
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+  /portal/certificates/verify/{id}:
+    get:
+      operationId: verifyPortalCertificate
+      tags: [portal]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Public verification result with minimal certificate data and no contact details.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PortalResult"
+  /portal/session:
+    get:
+      operationId: getPortalSession
+      tags: [portal]
+      responses:
+        "200":
+          description: Current identity, or null
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PortalResult"
+    post:
+      operationId: loginPortal
+      tags: [portal]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SessionInput"
+      responses:
+        "200":
+          description: Validated identity
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PortalResult"
+    delete:
+      operationId: logoutPortal
+      tags: [portal]
+      responses:
+        "200":
+          description: Session revoked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PortalResult"
+  /portal/password-reset/request:
+    post:
+      operationId: requestPortalPasswordReset
+      tags: [portal]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasswordResetRequestInput"
+      responses:
+        "200":
+          description: A generic acknowledgement that does not disclose whether an account exists.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PasswordResetRequestResponse"
+        "429":
+          description: Request limit reached.
+  /portal/password-reset/verify:
+    post:
+      operationId: verifyPortalPasswordReset
+      tags: [portal]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasswordResetVerifyInput"
+      responses:
+        "200":
+          description: The code is valid and not expired.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PasswordResetVerifyResponse"
+        "400":
+          description: Code invalid, expired, reused, or attempt limit reached.
+  /portal/password-reset/complete:
+    post:
+      operationId: completePortalPasswordReset
+      tags: [portal]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasswordResetCompleteInput"
+      responses:
+        "200":
+          description: Password was updated and active sessions were revoked.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PasswordResetCompleteResponse"
+        "400":
+          description: Code invalid, expired, reused, or attempt limit reached.
+  /portal/state:
+    get:
+      operationId: getPortalState
+      tags: [portal]
+      responses:
+        "200":
+          description: Role-scoped portal data. Learner content never contains answer keys or other people. Includes activityTotals (personId and activeSeconds), computed as enrollment seconds plus portal-only seconds, never double counted.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PortalResult"
+  /portal/actions:
+    post:
+      operationId: mutatePortal
+      tags: [portal]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ActionInput"
+      responses:
+        "200":
+          description: Saved record, quiz result or private upload URL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PortalResult"
+  /portal/youtube-availability:
+    post:
+      operationId: checkYoutubeAvailability
+      tags: [portal]
+      summary: Check public YouTube metadata access for lesson videos
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/YoutubeAvailabilityInput"
+      responses:
+        "200":
+          description: Point-in-time metadata check; not a guarantee of playback or embedding
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/YoutubeAvailabilityResponse"
+  /healthz:
+    get:
+      operationId: healthCheck
+      tags: [health]
+      summary: Health check
+      description: Returns server health status
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+components:
+  schemas:
+    RuntimeProbe:
+      type: object
+      required: [status, durationMs, readOnly]
+      properties:
+        status:
+          type: string
+          enum: [connected, readable, empty, not_configured, failed, unexpected_backend]
+        durationMs: { type: integer, minimum: 0 }
+        readOnly: { type: boolean }
+        backend: { type: string }
+        compatibilitySchemaReady: { type: boolean }
+        tlsVerified: { type: boolean }
+        identityVerified: { type: boolean }
+        objectsRead: { type: integer, minimum: 0 }
+        bytesRead: { type: integer, minimum: 0 }
+        code: { type: string }
+        message: { type: string }
+    RuntimeDiagnosticsResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [diagnosticVersion, environment, checkedAt, configuration, primary, staging, storage]
+          properties:
+            diagnosticVersion: { type: string }
+            environment:
+              type: string
+              enum: [production, development, other]
+            checkedAt: { type: string, format: date-time }
+            configuration:
+              type: object
+              additionalProperties: { type: boolean }
+            primary: { $ref: "#/components/schemas/RuntimeProbe" }
+            staging: { $ref: "#/components/schemas/RuntimeProbe" }
+            storage: { $ref: "#/components/schemas/RuntimeProbe" }
+    SessionInput:
+      type: object
+      required: [email, password, role]
+      properties:
+        email: { type: string }
+        password: { type: string }
+        role: { type: string, enum: [admin, learner] }
+    PasswordResetRequestInput:
+      type: object
+      required: [email]
+      additionalProperties: false
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+    PasswordResetVerifyInput:
+      type: object
+      required: [email, code]
+      additionalProperties: false
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        code: { type: string, pattern: "^[0-9]{8}$" }
+    PasswordResetCompleteInput:
+      type: object
+      required: [email, code, newPassword]
+      additionalProperties: false
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        code: { type: string, pattern: "^[0-9]{8}$" }
+        newPassword: { type: string, minLength: 8, maxLength: 128 }
+    PasswordResetRequestResponse:
+      type: object
+      required: [data]
+      additionalProperties: false
+      properties:
+        data:
+          type: object
+          required: [accepted]
+          additionalProperties: false
+          properties:
+            accepted: { type: boolean, const: true }
+    PasswordResetVerifyResponse:
+      type: object
+      required: [data]
+      additionalProperties: false
+      properties:
+        data:
+          type: object
+          required: [verified]
+          additionalProperties: false
+          properties:
+            verified: { type: boolean, const: true }
+    PasswordResetCompleteResponse:
+      type: object
+      required: [data]
+      additionalProperties: false
+      properties:
+        data:
+          type: object
+          required: [saved]
+          additionalProperties: false
+          properties:
+            saved: { type: boolean, const: true }
+    ActionInput:
+      type: object
+      required: [action, data]
+      properties:
+        action:
+          type: string
+          enum: [department, deleteDepartment, person, training, deleteTraining, assign, consumption, quiz, feedback, upload, uploadComplete, changePassword, activity]
+        data:
+          type: object
+          additionalProperties: true
+          description: "For consumption: enrollmentId, lessonId, event (lessonOpened, textEnd, videoStarted, or videoEnded), and durationSeconds for video events. For activity: seconds (integer 0..30), intervalEnd (ISO datetime), optional enrollmentId owned by the current learner. Zero initializes a server watermark without credit. Overlapping intervals across tabs/courses, stale or future intervals are not credited. Only aggregate seconds are stored."
+    YoutubeAvailabilityInput:
+      type: object
+      required: [videoIds]
+      additionalProperties: false
+      properties:
+        videoIds:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            type: string
+            pattern: "^[A-Za-z0-9_-]{11}$"
+    YoutubeAvailabilityResult:
+      type: object
+      required: [videoId, status, checkedAt]
+      additionalProperties: false
+      properties:
+        videoId:
+          type: string
+          pattern: "^[A-Za-z0-9_-]{11}$"
+        status:
+          type: string
+          enum: [available, unavailable, provider_limited, temporary_error, unknown]
+        checkedAt:
+          type: string
+          format: date-time
+    YoutubeAvailabilityResponse:
+      type: object
+      required: [data]
+      additionalProperties: false
+      properties:
+        data:
+          type: object
+          required: [results]
+          additionalProperties: false
+          properties:
+            results:
+              type: array
+              items:
+                $ref: "#/components/schemas/YoutubeAvailabilityResult"
+    PortalResult:
+      type: object
+      required: [data]
+      properties:
+        data:
+          nullable: true
+          additionalProperties: true
+          type: object
+    PortalConfigResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [certificateVerificationBaseUrl]
+          properties:
+            certificateVerificationBaseUrl:
+              type: string
+              format: uri
+    RetryPortalInvitationsInput:
+      type: object
+      required: [enrollmentIds]
+      additionalProperties: false
+      properties:
+        enrollmentIds:
+          type: array
+          minItems: 1
+          maxItems: 1000
+          uniqueItems: true
+          items: { type: string, minLength: 1 }
+    PortalInvitationResult:
+      type: object
+      required: [enrollmentId, status, message]
+      additionalProperties: false
+      properties:
+        enrollmentId: { type: string }
+        status:
+          type: string
+          enum: [sent, email_not_configured, failed, sending]
+        message: { type: string }
+    PortalInvitationConfigResponse:
+      type: object
+      required: [data]
+      additionalProperties: false
+      properties:
+        data:
+          type: object
+          required: [configured, message]
+          additionalProperties: false
+          properties:
+            configured: { type: boolean }
+            message: { type: string }
+    PortalInvitationRetryBatch:
+      type: object
+      required: [data]
+      additionalProperties: false
+      properties:
+        data:
+          type: object
+          required: [results]
+          additionalProperties: false
+          properties:
+            results:
+              type: array
+              items:
+                $ref: "#/components/schemas/PortalInvitationResult"
+    HealthStatus:
+      type: object
+      properties:
+        status:
+          type: string
+      required:
+        - status
+

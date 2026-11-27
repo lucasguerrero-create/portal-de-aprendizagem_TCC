@@ -1,0 +1,11 @@
+node_modules/
+dist/
+**/dist/
+generated-artifacts/
+**/generated-artifacts/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+.cache/
+coverage/

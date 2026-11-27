@@ -1,0 +1,14 @@
+{
+  "name": "portal-de-aprendizagem",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "typecheck:libs": "tsc --build",
+    "typecheck": "pnpm run typecheck:libs && pnpm -r --filter \"./artifacts/**\" --if-present run typecheck",
+    "build": "pnpm run typecheck && pnpm -r --if-present run build"
+  },
+  "devDependencies": {
+    "typescript": "~5.9.3"
+  }
+}

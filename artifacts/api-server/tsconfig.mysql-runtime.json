@@ -1,0 +1,8 @@
+{
+  "extends": "./tsconfig.mysql.json",
+  "compilerOptions": {
+    "paths": {
+      "@workspace/db": ["../../lib/db/src/mysql-runtime.ts"]
+    }
+  }
+}
