@@ -3,7 +3,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { db, departments, people, trainings, enrollments, feedbacks, certificates, sessions, uploads } from "@workspace/db";
 import { classifyYoutubeOembedStatus, type YoutubeAvailabilityResult } from "@workspace/portal-video";
-import { attachmentIds, contentSchema, departmentInput, passwordHash, personInput, PortalError, withoutLegacyMarker } from "./portal-domain";
+import { attachmentIds, contentSchema, criteriaFor, departmentInput, passwordHash, personInput, PortalError, withoutLegacyMarker, type Content } from "./portal-domain";
 import { sendTrainingNotifications } from "./portal-notifications";
 import { logger } from "./logger";
 
@@ -119,6 +119,23 @@ export async function saveTraining(data: unknown) {
       const [existing] = await tx.select().from(trainings).where(eq(trainings.id, id)).for("update");
       if (!existing) throw new PortalError(404, "Treinamento não encontrado.");
       await tx.update(trainings).set({ status: input.status, content, updatedAt: new Date() }).where(eq(trainings.id, id));
+      const previousAttemptLimit = criteriaFor(existing.content as Content).maxAttempts;
+      const nextAttemptLimit = content.completionCriteria.maxAttempts;
+      if (nextAttemptLimit > previousAttemptLimit) {
+        const linkedEnrollments = await tx.select({ id: enrollments.id, content: enrollments.content })
+          .from(enrollments).where(eq(enrollments.trainingId, id)).for("update");
+        for (const enrollment of linkedEnrollments) {
+          const enrollmentContent = enrollment.content as Content;
+          const enrollmentCriteria = criteriaFor(enrollmentContent);
+          if (nextAttemptLimit <= enrollmentCriteria.maxAttempts) continue;
+          await tx.update(enrollments).set({
+            content: {
+              ...enrollmentContent,
+              completionCriteria: { ...enrollmentCriteria, maxAttempts: nextAttemptLimit },
+            },
+          }).where(eq(enrollments.id, enrollment.id));
+        }
+      }
     } else await tx.insert(trainings).values({ id, status: input.status, content });
     const [saved] = await tx.select().from(trainings).where(eq(trainings.id, id));
     return withoutLegacyMarker(saved);

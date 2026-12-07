@@ -57,6 +57,25 @@ export const enrollments = pgTable("one_enrollments", {
   activityUpdatedAt: timestamp("activity_updated_at", { withTimezone: true }),
   isDemo: boolean("is_demo").notNull().default(false),
 }, (t) => [unique().on(t.personId, t.trainingId)]);
+export const deadlineReminders = pgTable("one_deadline_reminders", {
+  id: text("id").primaryKey(),
+  enrollmentId: text("enrollment_id").notNull().references(() => enrollments.id, { onDelete: "cascade" }),
+  reminderType: text("reminder_type").notNull(),
+  recipient: text("recipient").notNull(),
+  status: text("status").notNull().default("pending"),
+  attemptCount: integer("attempt_count").notNull().default(0),
+  lastAttemptAt: timestamp("last_attempt_at", { withTimezone: true }),
+  sendingAt: timestamp("sending_at", { withTimezone: true }),
+  sentAt: timestamp("sent_at", { withTimezone: true }),
+  lastErrorCode: text("last_error_code"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, table => [
+  unique("one_deadline_reminders_event_recipient_uq")
+    .on(table.enrollmentId, table.reminderType, table.recipient),
+  index("one_deadline_reminders_claim_idx").on(table.status, table.sendingAt),
+  index("one_deadline_reminders_enrollment_idx").on(table.enrollmentId, table.reminderType),
+]);
 export const feedbacks = pgTable("one_feedbacks", {
   id: text("id").primaryKey(), enrollmentId: text("enrollment_id").notNull().unique().references(() => enrollments.id),
   rating: integer("rating").notNull(), comment: text("comment").notNull(),

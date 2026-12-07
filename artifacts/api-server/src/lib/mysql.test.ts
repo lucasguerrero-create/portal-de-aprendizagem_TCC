@@ -36,7 +36,7 @@ const testCertificateFingerprint = new X509Certificate(
 const validEnvironment = {
   MYSQL_HOST: "mysql.example.internal",
   MYSQL_PORT: "3306",
-  MYSQL_DATABASE: "portal_app",
+  MYSQL_DATABASE: "lms_ensinamentos",
   MYSQL_USER: "portal-reader",
   MYSQL_PASSWORD: "test-password",
   GCP_MYSQL_SSL_CA: testCertificatePem,
@@ -50,7 +50,7 @@ test("accepts a complete configuration for the required database", () => {
 
   assert.equal(result.options.host, validEnvironment.MYSQL_HOST);
   assert.equal(result.options.port, 3306);
-  assert.equal(result.options.database, "portal_app");
+  assert.equal(result.options.database, "lms_ensinamentos");
   assert.equal(result.options.user, validEnvironment.MYSQL_USER);
   assert.equal(result.options.password, validEnvironment.MYSQL_PASSWORD);
 });

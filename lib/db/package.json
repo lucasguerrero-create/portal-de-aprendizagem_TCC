@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./mysql": "./src/mysql.ts",
+    "./mysql-runtime": "./src/mysql-runtime.ts",
     "./mysql-schema": "./src/schema/mysql-portal.ts",
     "./mysql-config": "./src/mysql-runtime-config.ts",
     "./mysql-ca": "./src/mysql-ca.ts",

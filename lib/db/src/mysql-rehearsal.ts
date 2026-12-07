@@ -11,7 +11,7 @@ export const databaseBackend = "mysql";
 const url = new URL(process.env.PORTAL_REHEARSAL_MYSQL_URL ?? "invalid:");
 if (process.env.NODE_ENV === "production" ||
     !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) ||
-    !/^\/portal_rehearsal_[a-z0-9_]+$/.test(url.pathname)) {
+    !/^\/one_portal_rehearsal_[a-z0-9_]+$/.test(url.pathname)) {
   throw new Error("MySQL rehearsal requires an explicit disposable loopback database.");
 }
 export const pool = mysql.createPool({
@@ -30,13 +30,14 @@ export const passwordResetLimits = tables.mysqlPasswordResetLimits;
 export const personActivity = tables.mysqlPersonActivity;
 export const trainings = tables.mysqlTrainings;
 export const enrollments = tables.mysqlEnrollments;
+export const deadlineReminders = tables.mysqlDeadlineReminders;
 export const feedbacks = tables.mysqlFeedbacks;
 export const certificates = tables.mysqlCertificates;
 export const uploads = tables.mysqlUploads;
 export const auditLogs = tables.mysqlAuditLogs;
 export const db = drizzle(pool, { schema: {
   departments, people, sessions, passwordResets, passwordResetLimits,
-  personActivity, trainings, enrollments, feedbacks, certificates, uploads, auditLogs,
+  personActivity, trainings, enrollments, deadlineReminders, feedbacks, certificates, uploads, auditLogs,
 }, mode: "default" });
 export type Person = typeof people.$inferSelect;
 export type Enrollment = typeof enrollments.$inferSelect;

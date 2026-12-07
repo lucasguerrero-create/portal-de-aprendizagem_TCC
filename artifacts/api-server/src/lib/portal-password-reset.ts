@@ -157,11 +157,16 @@ export async function verifyResendConfiguration(fetcher: typeof fetch = fetch) {
     throw new PortalError(503, "O domínio remetente ainda não está verificado no serviço de e-mail.");
 }
 
-export async function sendResendEmail(message: ResendEmailMessage, fetcher: typeof fetch = fetch) {
+export async function sendResendEmail(
+  message: ResendEmailMessage,
+  fetcher: typeof fetch = fetch,
+  idempotencyKey?: string,
+) {
   const { apiKey, from } = resendConfiguration();
   await resendRequest("/emails", {
     method: "POST",
     body: JSON.stringify({ from, ...message }),
+    ...(idempotencyKey ? { headers: { "Idempotency-Key": idempotencyKey } } : {}),
   }, apiKey, fetcher);
 }
 

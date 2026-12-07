@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type F
 import { ArrowDown, ArrowLeft, ArrowUp, Award, Download, FileText, GraduationCap, Image as ImageIcon, Pencil, Plus, Search, Send, Trash2, Upload, Video, X } from 'lucide-react';
 import { Link, useLocation } from 'wouter';
 import { normalizeYoutubeUrl, youtubeVideoId, YOUTUBE_URL_HELP, type YoutubeAvailabilityResult, type YoutubeAvailabilityStatus } from '@workspace/portal-video';
+import { SupportTextEditor } from './components/SupportTextEditor';
 import type { Content, Department, Lesson, Person, PortalState, Training } from './portalTypes';
 import { trainingCardIconOptions } from './components/TrainingCardIcon';
 import { serializeCsv } from './lib/csv';
@@ -43,7 +44,7 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
   return <div className="dialog-backdrop" role="presentation" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}><section ref={dialog} className="material-dialog" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div className="dialog-head"><div><span className="eyebrow">Administração</span><h2 id="modal-title">{title}</h2></div><button type="button" className="icon-button" aria-label="Fechar" onClick={onClose} data-testid="button-close-modal"><X size={19} /></button></div>{children}</section></div>;
 }
 function Field({ id, label, hint, children }: { id: string; label: string; hint?: string; children: ReactNode }) {
-  return <div className="form-field"><label htmlFor={id}>{label}</label>{children}{hint && <small id={`${id}-hint`}>{hint}</small>}</div>;
+  return <div className="form-field"><label htmlFor={id} id={`${id}-label`}>{label}</label>{children}{hint && <small id={`${id}-hint`}>{hint}</small>}</div>;
 }
 function Alert({ children }: { children: ReactNode }) { return <p className="alert-message" role="alert">{children}</p>; }
 function Badge({ on, yes = 'Ativo', no = 'Inativo' }: { on: boolean; yes?: string; no?: string }) { return <span className={`badge ${on ? 'badge-on' : ''}`}>{on ? yes : no}</span>; }
@@ -282,7 +283,7 @@ export function TrainingsPage({ state }: { state: PortalState }) {
 }
 
 const blankLesson = (): Lesson => ({ id: uid('aula'), title: '', kind: 'Vídeo', duration: '10 min', summary: '', notes: [], materials: [] });
-const blankContent = (): Content => ({ id: '', title: '', category: '', duration: '', summary: '', objectives: [], completionCriteria: { requireLessons: true, passingScore: 70, maxAttempts: 3 }, modules: [{ number: '01', title: '', lessons: [blankLesson()] }], quiz: [{ prompt: '', options: ['', ''], answer: 0 }] });
+const blankContent = (): Content => ({ id: '', title: '', category: '', duration: '', summary: '', objectives: [], completionCriteria: { requireLessons: true, passingScore: 70, maxAttempts: 3 }, modules: [{ number: '01', title: '', lessons: [blankLesson()] }], quiz: [{ prompt: '', options: ['', ''], answer: 0, explanation: '' }] });
 
 export function TrainingEditorPage({ state, trainingId }: { state: PortalState; trainingId?: string }) {
   const training = trainingId ? state.trainings.find((t) => t.id === trainingId) : undefined;
@@ -346,9 +347,16 @@ function Editor({ state, training }: { state: PortalState; training?: Training }
       })),
       objectives: content.objectives.map((o) => o.trim()).filter(Boolean),
     };
+    const attemptLimitIncreased = !!training &&
+      (clean.completionCriteria?.maxAttempts ?? 20) >
+      (training.content.completionCriteria?.maxAttempts ?? 20);
     action.mutate({ action: 'training', data: { ...(training ? { id: training.id } : {}), status, content: clean } }, {
       onSuccess: (res) => {
-        setSaved(training ? 'Alterações salvas. Valem apenas para novas atribuições.' : 'Treinamento criado.');
+        setSaved(training
+          ? attemptLimitIncreased
+            ? 'Alterações salvas. O limite maior também foi aplicado às matrículas existentes, inclusive às que já haviam esgotado as tentativas.'
+            : 'Alterações salvas. As matrículas existentes mantêm a versão do conteúdo vigente.'
+          : 'Treinamento criado.');
         const id = (res?.id as string | undefined) ?? ((res?.training as { id?: string } | undefined)?.id);
         if (!training && id) navigate(`/admin/trainings/${id}`);
         else if (!training) navigate('/admin/trainings');
@@ -358,7 +366,7 @@ function Editor({ state, training }: { state: PortalState; training?: Training }
   const enrollments = training ? state.enrollments.filter((e) => e.trainingId === training.id).length : 0;
   return <Shell user={state.user} active="/admin/trainings" title={training ? 'Editar treinamento' : 'Novo treinamento'} description="Conteúdo, módulos, aulas, materiais e quiz em um só lugar.">
     <Link href="/admin/trainings" className="back-link"><ArrowLeft size={16} /> Treinamentos</Link>
-    {training && <p className="prototype-note snapshot-note" data-testid="notice-snapshot"><FileText size={16} /> Alterações neste treinamento valem apenas para atribuições futuras. As {enrollments} atribuições existentes mantêm a versão do conteúdo vigente no momento em que foram feitas.</p>}
+    {training && <p className="prototype-note snapshot-note" data-testid="notice-snapshot"><FileText size={16} /> Aumentos no limite de tentativas também se aplicam às {enrollments} matrículas existentes, inclusive às esgotadas. As demais alterações preservam o conteúdo histórico e valem para novas atribuições.</p>}
     {uploadBusy && <p role="status" className="prototype-note">Aguarde o término do upload antes de continuar a edição ou salvar.</p>}
     <UploadBusy.Provider value={setUploadBusy}><form onSubmit={save} noValidate><fieldset className="editor editor-fields" disabled={uploadBusy || action.isPending || deleteAction.isPending}>
       <section className="editor-panel"><div className="panel-title"><h2>Informações gerais</h2></div>
@@ -386,7 +394,7 @@ function Editor({ state, training }: { state: PortalState; training?: Training }
             </div>
           </div>
         </div>
-        <Field id="t-sum" label="Resumo"><textarea id="t-sum" value={content.summary} onChange={(e) => set({ summary: e.target.value })} data-testid="input-training-summary" /></Field>
+        <Field id="t-sum" label="Resumo" hint="As quebras de linha serão mantidas na tela do colaborador."><textarea id="t-sum" value={content.summary} onChange={(e) => set({ summary: e.target.value })} data-testid="input-training-summary" /></Field>
         <Field id="t-obj" label="Objetivos de aprendizagem" hint="Um objetivo por linha."><textarea id="t-obj" value={content.objectives.join('\n')} onChange={(e) => set({ objectives: e.target.value.split('\n') })} aria-describedby="t-obj-hint" data-testid="input-training-objectives" /></Field>
       </section>
 
@@ -407,13 +415,16 @@ function Editor({ state, training }: { state: PortalState; training?: Training }
         </fieldset>)}
       </section>
 
-      <section className="editor-panel"><div className="panel-title"><h2>Quiz de fixação</h2><button type="button" className="button button-outline button-sm" onClick={() => set({ quiz: [...content.quiz, { prompt: '', options: ['', ''], answer: 0 }] })} data-testid="button-add-question"><Plus size={14} /> Pergunta</button></div>
-        <p className="hint-text">Marque a opção correta de cada pergunta. A resposta correta nunca é enviada aos colaboradores; a pontuação é calculada no servidor.</p>
+      <section className="editor-panel"><div className="panel-title"><h2>Quiz de fixação</h2><button type="button" className="button button-outline button-sm" onClick={() => set({ quiz: [...content.quiz, { prompt: '', options: ['', ''], answer: 0, explanation: '' }] })} data-testid="button-add-question"><Plus size={14} /> Pergunta</button></div>
+        <p className="hint-text">Marque o gabarito e explique a justificativa. Gabarito e explicação só aparecem ao colaborador depois do envio do quiz.</p>
         {content.quiz.map((q, qi) => { const setQ = (patch: Partial<typeof q>) => set({ quiz: content.quiz.map((x, i) => (i === qi ? { ...x, ...patch } : x)) }); return <fieldset key={qi} className="module-edit"><legend>Pergunta {qi + 1}</legend>
           <div className="row-tools"><Field id={`q-${qi}`} label="Enunciado"><input id={`q-${qi}`} value={q.prompt} onChange={(e) => setQ({ prompt: e.target.value })} data-testid={`input-question-${qi}`} /></Field>
             <OrderTools label={`pergunta ${qi + 1}`} onUp={() => set({ quiz: move(content.quiz, qi, -1) })} onDown={() => set({ quiz: move(content.quiz, qi, 1) })} onRemove={() => set({ quiz: content.quiz.filter((_, i) => i !== qi) })} /></div>
           <div className="option-list" role="radiogroup" aria-label={`Resposta correta da pergunta ${qi + 1}`}>{q.options.map((o, oi) => <div className="option-row" key={oi}><input type="radio" name={`correct-${qi}`} checked={q.answer === oi} onChange={() => setQ({ answer: oi })} aria-label={`Marcar opção ${oi + 1} como correta`} data-testid={`input-correct-${qi}-${oi}`} /><input value={o} aria-label={`Opção ${oi + 1} da pergunta ${qi + 1}`} onChange={(e) => setQ({ options: q.options.map((x, i) => (i === oi ? e.target.value : x)) })} data-testid={`input-option-${qi}-${oi}`} /><button type="button" className="icon-button" aria-label={`Remover opção ${oi + 1}`} disabled={q.options.length <= 2} onClick={() => setQ({ options: q.options.filter((_, i) => i !== oi), answer: q.answer === oi ? 0 : (q.answer ?? 0) > oi ? (q.answer ?? 0) - 1 : q.answer })}><Trash2 size={15} /></button></div>)}</div>
           <button type="button" className="button button-outline button-sm" onClick={() => setQ({ options: [...q.options, ''] })}><Plus size={14} /> Opção</button>
+          <Field id={`q-explanation-${qi}`} label="Explicação da resposta correta" hint="A justificativa será exibida depois do envio, tenha o colaborador acertado ou não.">
+            <textarea id={`q-explanation-${qi}`} rows={4} maxLength={4000} value={q.explanation ?? ''} onChange={e => setQ({ explanation: e.target.value })} data-testid={`input-question-explanation-${qi}`} />
+          </Field>
         </fieldset>; })}
         {!content.quiz.length && <p className="inline-empty">Nenhuma pergunta. Adicione ao menos uma antes de publicar.</p>}
       </section>
@@ -476,7 +487,7 @@ function LessonEditor({ lesson, label, onChange, onUp, onDown, onRemove }: { les
       }}><option value="Vídeo">Vídeo</option><option value="Leitura">Leitura</option></select></Field>
       <Field id={`${id}-d`} label="Duração"><input id={`${id}-d`} value={lesson.duration} onChange={(e) => onChange({ duration: e.target.value })} /></Field>
     </div>
-    <Field id={`${id}-s`} label="Texto de apoio"><textarea id={`${id}-s`} value={lesson.summary} onChange={(e) => onChange({ summary: e.target.value })} /></Field>
+    <Field id={`${id}-s`} label="Texto de apoio"><SupportTextEditor id={`${id}-s`} labelId={`${id}-s-label`} value={lesson.summary} onChange={(summary) => onChange({ summary })} /></Field>
     <Field id={`${id}-n`} label="Pontos importantes" hint="Um por linha."><textarea id={`${id}-n`} value={lesson.notes.join('\n')} onChange={(e) => onChange({ notes: e.target.value.split('\n') })} /></Field>
     {lesson.kind === 'Vídeo' ? <div className="upload-block" data-testid={`lesson-video-source-${id}`}><span className="field-title"><Video size={15} /> Vídeo da aula</span>
       <Field id={`${id}-source`} label="Fonte do vídeo" hint="Trocar a fonte remove a referência anterior desta edição. Matrículas existentes não são alteradas."><select id={`${id}-source`} value={videoSource} aria-describedby={`${id}-source-hint`} onChange={e => {

@@ -52,6 +52,16 @@ export const mysqlPasswordResets = mysqlTable("one_password_resets", {
   uniqueIndex("one_password_resets_code_hash_uq").on(table.codeHash),
 ]);
 
+export const mysqlLoginVerifications = mysqlTable("one_login_verifications", {
+  personId: id("person_id").primaryKey().references(() => mysqlPeople.id),
+  codeHash: id("code_hash").notNull(),
+  expiresAt: utcDateTime("expires_at").notNull(),
+  attempts: int("attempts").notNull().default(0),
+  requestCount: int("request_count").notNull().default(0),
+  windowStartedAt: utcDateTime("window_started_at").notNull(),
+  createdAt: utcDateTime("created_at").notNull().default(currentUtcTimestamp()),
+});
+
 export const mysqlPasswordResetLimits = mysqlTable("one_password_reset_limits", {
   bucketHash: id("bucket_hash").primaryKey(),
   count: int("count").notNull().default(0),
@@ -99,6 +109,27 @@ export const mysqlEnrollments = mysqlTable("one_enrollments", {
   isDemo: boolean("is_demo").notNull().default(false),
 }, (table) => [
   uniqueIndex("one_enrollments_person_training_uq").on(table.personId, table.trainingId),
+]);
+
+export const mysqlDeadlineReminders = mysqlTable("one_deadline_reminders", {
+  id: id("id").primaryKey(),
+  enrollmentId: id("enrollment_id").notNull()
+    .references(() => mysqlEnrollments.id, { onDelete: "cascade" }),
+  reminderType: varchar("reminder_type", { length: 32 }).notNull(),
+  recipient: varchar("recipient", { length: 254 }).notNull(),
+  status: varchar("status", { length: 32 }).notNull().default(sql`('pending')`),
+  attemptCount: int("attempt_count").notNull().default(0),
+  lastAttemptAt: utcDateTime("last_attempt_at"),
+  sendingAt: utcDateTime("sending_at"),
+  sentAt: utcDateTime("sent_at"),
+  lastErrorCode: varchar("last_error_code", { length: 64 }),
+  createdAt: utcDateTime("created_at").notNull().default(currentUtcTimestamp()),
+  updatedAt: utcDateTime("updated_at").notNull().default(currentUtcTimestamp()),
+}, (table) => [
+  uniqueIndex("one_deadline_reminders_event_recipient_uq")
+    .on(table.enrollmentId, table.reminderType, table.recipient),
+  index("one_deadline_reminders_claim_idx").on(table.status, table.sendingAt),
+  index("one_deadline_reminders_enrollment_idx").on(table.enrollmentId, table.reminderType),
 ]);
 
 export const mysqlFeedbacks = mysqlTable("one_feedbacks", {
@@ -149,6 +180,7 @@ export const mysqlPortalSchema = {
   mysqlPersonActivity,
   mysqlTrainings,
   mysqlEnrollments,
+  mysqlDeadlineReminders,
   mysqlFeedbacks,
   mysqlCertificates,
   mysqlUploads,

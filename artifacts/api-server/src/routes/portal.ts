@@ -4,14 +4,14 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db, people, enrollments, certificates, uploads, auditLogs } from "@workspace/db";
 import {
-  LoginPortalBody, MutatePortalBody, GetPortalConfigResponse, GetPortalStateResponse, GetPortalSessionResponse,
+  LoginPortalBody, VerifyPortalLoginBody, LoginPortalResponse, MutatePortalBody, GetPortalConfigResponse, GetPortalStateResponse, GetPortalSessionResponse,
   MutatePortalResponse, CheckYoutubeAvailabilityResponse, RequestPortalPasswordResetBody,
   RequestPortalPasswordResetResponse, VerifyPortalPasswordResetBody, VerifyPortalPasswordResetResponse,
   CompletePortalPasswordResetBody, CompletePortalPasswordResetResponse,
   GetPortalInvitationConfigResponse, RetryPortalInvitationsBody, RetryPortalInvitationsResponse,
 } from "@workspace/api-zod";
 import { loadIdentity, requirePerson, requireAdmin, revokeSession, startSession } from "../lib/portal-auth";
-import { attachmentIds, canAuthenticatePortalPerson, canPerformPortalAction, certificateEligible, passwordMatches, PortalError, publicPerson, type Content } from "../lib/portal-domain";
+import { attachmentIds, canPerformPortalAction, certificateEligible, PortalError, publicPerson, type Content } from "../lib/portal-domain";
 import { saveDepartment, deleteDepartment, savePerson, saveTraining, deleteTraining, assignTraining, checkYoutubeAvailability } from "../lib/portal-admin";
 import { recordLessonConsumption, recordMaterialDownloaded, submitQuiz, submitFeedback, changePassword, recordActivity } from "../lib/portal-learning";
 import { portalState } from "../lib/portal-state";
@@ -19,6 +19,7 @@ import { requestUpload, completeUpload, storage } from "../lib/portal-files";
 import { buildCertificatePdf, certificateVerificationUrl, portalPublicBaseUrl } from "../lib/portal-certificate";
 import { buildLessonMaterialPdf, materialPdfFilename } from "../lib/portal-material";
 import { completePasswordReset, requestPasswordReset, verifyPasswordResetCode } from "../lib/portal-password-reset";
+import { beginPortalLogin, verifyLoginCode } from "../lib/portal-login-verification";
 import { getTrainingNotificationConfiguration, sendTrainingNotifications } from "../lib/portal-notifications";
 import { registerAfterPortalResponse } from "../lib/portal-maintenance";
 import { randomUUID } from "node:crypto";
@@ -77,11 +78,14 @@ router.post("/portal/session", async (req, res): Promise<void> => {
   const attempt = attempts.get(key) ?? { count: 0, until: now + 15 * 60_000 };
   if (++attempt.count > 15) throw new PortalError(429, "Muitas tentativas. Tente novamente em 15 minutos.");
   attempts.set(key, attempt);
-  const [person] = await db.select().from(people).where(eq(people.email, input.email.trim().toLowerCase()));
-  if (!person || !canAuthenticatePortalPerson(person, input.role) ||
-    !passwordMatches(input.password, person.passwordHash))
-    throw new PortalError(401, "E-mail, senha ou perfil inválidos.");
+  const email = input.email.trim().toLowerCase();
+  await beginPortalLogin(email, input.password, input.role);
   attempts.delete(key);
+  res.json(LoginPortalResponse.parse({ data: { verificationRequired: true } }));
+});
+router.post("/portal/session/verify", async (req, res): Promise<void> => {
+  const input = VerifyPortalLoginBody.parse(req.body);
+  const person = await verifyLoginCode(input.email.trim().toLowerCase(), input.code);
   await startSession(req, res, person);
   res.json({ data: publicPerson(person) });
 });

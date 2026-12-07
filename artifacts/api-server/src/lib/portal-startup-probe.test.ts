@@ -5,13 +5,12 @@ import { probePublishedRuntime, type StartupProbeConnection } from "./portal-sta
 const env = {
   NODE_ENV: "production",
   PORTAL_MAINTENANCE_MODE: "true",
-  PORTAL_MYSQL_DATABASE: "portal_app",
   PORTAL_MYSQL_HOST: "203.0.113.10",
-  PORTAL_MYSQL_TLS_SERVER_NAME: "db.example.invalid",
+  PORTAL_MYSQL_TLS_SERVER_NAME: "db.example.sql.goog",
   PORTAL_MYSQL_PASSWORD: "segredo-nao-pode-aparecer",
 };
 
-function fakeConnection(database = "portal_app", fail = false) {
+function fakeConnection(database = "lms_ensinamentos", fail = false) {
   const statements: string[] = [];
   let released = 0;
   const connection: StartupProbeConnection = {
@@ -19,7 +18,7 @@ function fakeConnection(database = "portal_app", fail = false) {
       statements.push(sql);
       if (fail && sql.startsWith("SELECT"))
         throw Object.assign(new Error(`falha em ${env.PORTAL_MYSQL_HOST} ${env.PORTAL_MYSQL_PASSWORD}`), { code: "ER_ACCESS_DENIED_ERROR" });
-      if (sql.startsWith("SELECT")) return [[{ database_name: database, current_account: "portal_app_user@%" }], []];
+      if (sql.startsWith("SELECT")) return [[{ database_name: database, current_account: "one_portal_prod_app@%" }], []];
       if (sql.startsWith("SHOW")) return [[{ Variable_name: "Ssl_cipher", Value: "TLS_AES_256_GCM_SHA384" },
         { Variable_name: "Ssl_version", Value: "TLSv1.3" }], []];
       return [[], []];
@@ -39,8 +38,8 @@ test("startup probe is read-only, rolls back and never prints host or secrets", 
   // Without a real TLS socket the certificate cannot be attested, so the probe must fail closed.
   assert.equal(result.status, "failed");
   const detail = result as { database?: string; currentAccount?: string };
-  assert.equal(detail.database, "portal_app");
-  assert.equal(detail.currentAccount, "portal_app_user@%");
+  assert.equal(detail.database, "lms_ensinamentos");
+  assert.equal(detail.currentAccount, "one_portal_prod_app@%");
   assert.equal(result.maintenanceMode, true);
   const text = JSON.stringify(result);
   for (const secret of [env.PORTAL_MYSQL_HOST, env.PORTAL_MYSQL_PASSWORD, env.PORTAL_MYSQL_TLS_SERVER_NAME])
@@ -48,7 +47,7 @@ test("startup probe is read-only, rolls back and never prints host or secrets", 
 });
 
 test("startup probe reports only a safe code on failure", async () => {
-  const fake = fakeConnection("portal_app", true);
+  const fake = fakeConnection("lms_ensinamentos", true);
   const result = await probePublishedRuntime(env, "mysql", async () => fake.connection);
   assert.equal(result.status, "failed");
   assert.equal((result as { code?: string }).code, "ER_ACCESS_DENIED_ERROR");

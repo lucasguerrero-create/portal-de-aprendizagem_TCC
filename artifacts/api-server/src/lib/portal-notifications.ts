@@ -80,7 +80,7 @@ export async function getTrainingNotificationConfiguration(
   verifyMail: () => Promise<void> = verifyResendConfiguration,
 ) {
   if (!process.env.RESEND_API_KEY?.trim())
-    return { configured: false, message: "Pendente: configure a variável de ambiente RESEND_API_KEY." };
+    return { configured: false, message: "Pendente: configure RESEND_API_KEY nos Secrets do Replit." };
   const from = process.env.RESEND_FROM_EMAIL?.trim();
   if (!from || /[\r\n]/.test(from))
     return { configured: false, message: "Pendente: configure RESEND_FROM_EMAIL com um remetente de domínio verificado." };

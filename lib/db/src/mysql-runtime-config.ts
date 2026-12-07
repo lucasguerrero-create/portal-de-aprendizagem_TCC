@@ -3,7 +3,7 @@ import type { PoolOptions } from "mysql2/promise";
 import { normalizeMysqlCa } from "./mysql-ca";
 
 type Environment = Record<string, string | undefined>;
-export const STAGING_DATABASE = "portal_staging";
+export const STAGING_DATABASE = "one_training_portal_staging";
 
 /** Independent application configuration. Never falls back to MYSQL_USER/PASSWORD. */
 export function portalMysqlOptions(env: Environment, prefix = "PORTAL_MYSQL"): PoolOptions {
@@ -17,7 +17,7 @@ export function portalMysqlOptions(env: Environment, prefix = "PORTAL_MYSQL"): P
   const caKey = value("CA_SECRET") || `${prefix}_CA`;
   const allowedDatabases = prefix === "PORTAL_STAGING_MYSQL"
     ? [STAGING_DATABASE]
-    : ["portal_app"];
+    : ["lms_ensinamentos"];
   if (!host || !portText || !/^\d+$/.test(portText) ||
       !user || !password || !serverName ||
       !allowedDatabases.includes(database ?? "") ||

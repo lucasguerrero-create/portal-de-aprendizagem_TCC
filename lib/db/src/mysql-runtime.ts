@@ -24,17 +24,19 @@ export const departments = tables.mysqlDepartments;
 export const people = tables.mysqlPeople;
 export const sessions = tables.mysqlSessions;
 export const passwordResets = tables.mysqlPasswordResets;
+export const loginVerifications = tables.mysqlLoginVerifications;
 export const passwordResetLimits = tables.mysqlPasswordResetLimits;
 export const personActivity = tables.mysqlPersonActivity;
 export const trainings = tables.mysqlTrainings;
 export const enrollments = tables.mysqlEnrollments;
+export const deadlineReminders = tables.mysqlDeadlineReminders;
 export const feedbacks = tables.mysqlFeedbacks;
 export const certificates = tables.mysqlCertificates;
 export const uploads = tables.mysqlUploads;
 export const auditLogs = tables.mysqlAuditLogs;
 export const db = drizzle(pool, { schema: {
-  departments, people, sessions, passwordResets, passwordResetLimits,
-  personActivity, trainings, enrollments, feedbacks, certificates, uploads, auditLogs,
+  departments, people, sessions, passwordResets, loginVerifications, passwordResetLimits,
+  personActivity, trainings, enrollments, deadlineReminders, feedbacks, certificates, uploads, auditLogs,
 }, mode: "default" });
 export type Person = typeof people.$inferSelect;
 export type Enrollment = typeof enrollments.$inferSelect;

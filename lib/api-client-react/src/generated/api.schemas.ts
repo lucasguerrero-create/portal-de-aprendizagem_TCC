@@ -73,6 +73,21 @@ export interface SessionInput {
   role: SessionInputRole;
 }
 
+export interface SessionVerificationInput {
+  /** @maxLength 254 */
+  email: string;
+  /** @pattern ^[0-9]{8}$ */
+  code: string;
+}
+
+export type LoginChallengeResponseData = {
+  verificationRequired: true;
+};
+
+export interface LoginChallengeResponse {
+  data: LoginChallengeResponseData;
+}
+
 export interface PasswordResetRequestInput {
   /** @maxLength 254 */
   email: string;

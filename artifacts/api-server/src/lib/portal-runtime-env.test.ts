@@ -70,7 +70,7 @@ test("isolated PostgreSQL recovery keeps only its explicit proxy URL and selecto
     NODE_ENV: "production",
     PORTAL_DB_BACKEND: "postgres",
     PORTAL_PG_CONNECTION_MODE: "cloud-sql-auth-proxy",
-    PORTAL_RUNTIME_RECOVERY_PG_URL: "postgresql://portal_recovery_app@127.0.0.1:5433/portal_rollback",
+    PORTAL_RUNTIME_RECOVERY_PG_URL: "postgresql://one_portal_recovery_app@127.0.0.1:5433/one_training_portal_rollback",
     PORTAL_RETURN_CLOUD_SQL_CREDENTIALS_JSON: "proxy-credentials",
     PORTAL_RETURN_PG_URL: "operator-return-url",
     PORTAL_TRANSFER_PG_URL: "operator-transfer-url",
@@ -85,7 +85,7 @@ test("isolated PostgreSQL recovery keeps only its explicit proxy URL and selecto
 
   assert.equal(env.PORTAL_DB_BACKEND, "postgres");
   assert.equal(env.PORTAL_PG_CONNECTION_MODE, "cloud-sql-auth-proxy");
-  assert.equal(env.PORTAL_RUNTIME_RECOVERY_PG_URL, "postgresql://portal_recovery_app@127.0.0.1:5433/portal_rollback");
+  assert.equal(env.PORTAL_RUNTIME_RECOVERY_PG_URL, "postgresql://one_portal_recovery_app@127.0.0.1:5433/one_training_portal_rollback");
   assert.equal(env.DATABASE_URL, undefined);
   assert.equal(env.PORTAL_RETURN_CLOUD_SQL_CREDENTIALS_JSON, undefined);
   assert.equal(env.PORTAL_RETURN_PG_URL, undefined);

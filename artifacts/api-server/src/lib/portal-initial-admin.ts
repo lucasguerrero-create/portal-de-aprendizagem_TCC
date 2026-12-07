@@ -8,11 +8,11 @@ import { cleanInitialContent } from "./portal-transition-content";
 
 const migration = "portal-real-access-v1";
 const learnerCredentialMigration = "portal-test-learner-credential-v1";
+const targetEmail = "ti@oneconsultoria.net";
 export type TransitionOptions = { enabled: boolean; password?: string; learnerPassword?: string; dryRun?: boolean };
 
 /** An explicit, all-or-nothing transition; never reads credentials after completion. */
 export async function transitionPortal(database: typeof db, options: TransitionOptions) {
-  const targetEmail = process.env["PORTAL_INITIAL_ADMIN_EMAIL"]?.trim().toLowerCase();
   return database.transaction(async tx => {
     await lockPortalTransaction(tx, "bootstrap");
     const [done] = await tx.select().from(auditLogs).where(eq(auditLogs.action, migration)).limit(1);
@@ -25,14 +25,13 @@ export async function transitionPortal(database: typeof db, options: TransitionO
       if (legacy || learner) throw new Error("Portal transition required. Run the authorized dry-run and apply procedure before starting the API.");
       return { applied: false, alreadyCompleted: false };
     }
-    if (!targetEmail) throw new Error("Transition requires PORTAL_INITIAL_ADMIN_EMAIL.");
     let learnerPassword: string | undefined;
     if (learner && !learnerSecured) {
-      if (learner.role !== "learner" || learner.email !== "learner@demo.invalid")
+      if (learner.role !== "learner" || learner.email !== "mariana.costa@one.exemplo")
         throw new Error("Transition stopped: the legacy learner identity was changed. Resolve the account conflict without deleting records.");
       const credential = z.string().min(8).max(128).safeParse(options.learnerPassword);
       if (!credential.success)
-        throw new Error("Transition requires PORTAL_TEST_LEARNER_PASSWORD as an environment variable, with 8 to 128 characters.");
+        throw new Error("Transition requires PORTAL_TEST_LEARNER_PASSWORD in Replit Secrets, with 8 to 128 characters.");
       if (passwordMatches(credential.data, learner.passwordHash) || accounts.some(p => p.role === "admin" && passwordMatches(credential.data, p.passwordHash)) ||
         credential.data === options.password)
         throw new Error("Use a new learner password, different from the legacy learner and administrator passwords.");
@@ -50,13 +49,13 @@ export async function transitionPortal(database: typeof db, options: TransitionO
       }
       return summary;
     }
-    if (legacy && (legacy.role !== "admin" || legacy.email !== "admin@demo.invalid"))
+    if (legacy && (legacy.role !== "admin" || legacy.email !== "admin@one.exemplo"))
       throw new Error("Transition stopped: the legacy identity was changed. Resolve the account conflict without deleting records.");
     if (accounts.some(p => p.email.toLowerCase() === targetEmail || (p.role === "admin" && p.id !== legacy?.id)))
       throw new Error("Transition stopped: an administrator or the target email already exists. Reconcile identities with the responsible operator; no account was overwritten.");
     const password = z.string().min(8).max(128).safeParse(options.password);
     if (!password.success)
-      throw new Error("Transition requires PORTAL_INITIAL_ADMIN_PASSWORD as an environment variable, with 8 to 128 characters.");
+      throw new Error("Transition requires PORTAL_INITIAL_ADMIN_PASSWORD in Replit Secrets, with 8 to 128 characters.");
     if (legacy && passwordMatches(password.data, legacy.passwordHash))
       throw new Error("Use a new administrator password, different from the legacy administrator password.");
     const courses = await tx.select().from(trainings).for("update");

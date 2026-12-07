@@ -146,6 +146,10 @@ globalThis.__dirname = __bannerPath.dirname(globalThis.__filename);
     path.resolve(artifactDir, "src/lib/assets/one-email-logo.png"),
     path.resolve(assetsDir, "one-email-logo.png"),
   );
+  await copyFile(
+    path.resolve(artifactDir, "src/lib/assets/one-certificate-template.pdf"),
+    path.resolve(assetsDir, "one-certificate-template.pdf"),
+  );
 }
 
 buildAll().catch((err) => {

@@ -43,7 +43,7 @@ async function isolated(run: (database: typeof db) => Promise<void>) {
 }
 
 function fixtureEmail(label: string) {
-  return `reset-${label}-${randomUUID()}@example.invalid`;
+  return `reset-${label}-${randomUUID()}@one.exemplo`;
 }
 
 async function addPerson(database: typeof db, email: string, id = randomUUID(), active = true) {
@@ -181,19 +181,19 @@ test("Resend checks the sender domain and sends the reset code through its trans
   const previousFromEmail = process.env.RESEND_FROM_EMAIL;
   const previousPublicUrl = process.env.PORTAL_PUBLIC_URL;
   process.env.RESEND_API_KEY = "re_test_only";
-  process.env.RESEND_FROM_EMAIL = "Portal ONE <sender@example.invalid>";
+  process.env.RESEND_FROM_EMAIL = "Portal ONE <recuperacao@one.exemplo>";
   process.env.PORTAL_PUBLIC_URL = "https://portal.example.test";
   const requests: Array<{ url: string; init?: RequestInit }> = [];
   const fetcher: typeof fetch = async (input, init) => {
     const url = String(input);
     requests.push({ url, init });
     if (url.endsWith("/domains"))
-      return new Response(JSON.stringify({ data: [{ name: "example.invalid", status: "verified" }] }), { status: 200 });
+      return new Response(JSON.stringify({ data: [{ name: "one.exemplo", status: "verified" }] }), { status: 200 });
     return new Response(JSON.stringify({ id: "email_test_id" }), { status: 200 });
   };
   try {
     await verifyResendConfiguration(fetcher);
-    await sendPasswordResetCode("learner@example.invalid", "12345678", "Example learner", fetcher);
+    await sendPasswordResetCode("colaborador@one.exemplo", "12345678", "Ana & <Equipe>", fetcher);
     assert.equal(requests.length, 2);
     assert.equal(requests[0]?.url, "https://api.resend.com/domains");
     assert.equal(requests[0]?.init?.headers && new Headers(requests[0].init.headers).get("Authorization"), "Bearer re_test_only");
@@ -206,8 +206,8 @@ test("Resend checks the sender domain and sends the reset code through its trans
       html: string;
       attachments: Array<{ filename: string; content: string; content_id: string }>;
     };
-    assert.equal(message.from, "Portal ONE <sender@example.invalid>");
-    assert.deepEqual(message.to, ["learner@example.invalid"]);
+    assert.equal(message.from, "Portal ONE <recuperacao@one.exemplo>");
+    assert.deepEqual(message.to, ["colaborador@one.exemplo"]);
     assert.match(message.text, /12345678/);
     assert.match(message.text, /https:\/\/portal\.example\.test\/recover-password/);
     assert.equal(message.subject, "Código para redefinir sua senha - Treinamento ONE");

@@ -160,11 +160,28 @@ export const LoginPortalBody = zod.object({
 })
 
 export const LoginPortalResponse = zod.object({
-  "data": zod.record(zod.string(), zod.unknown()).nullable()
+  "data": zod.object({
+  "verificationRequired": zod.literal(true)
+})
 })
 
 
 export const LogoutPortalResponse = zod.object({
+  "data": zod.record(zod.string(), zod.unknown()).nullable()
+})
+
+
+export const verifyPortalLoginBodyEmailMax = 254;
+
+export const verifyPortalLoginBodyCodeRegExp = new RegExp('^[0-9]{8}$');
+
+
+export const VerifyPortalLoginBody = zod.object({
+  "email": zod.string().email().max(verifyPortalLoginBodyEmailMax),
+  "code": zod.string().regex(verifyPortalLoginBodyCodeRegExp)
+})
+
+export const VerifyPortalLoginResponse = zod.object({
   "data": zod.record(zod.string(), zod.unknown()).nullable()
 })
 

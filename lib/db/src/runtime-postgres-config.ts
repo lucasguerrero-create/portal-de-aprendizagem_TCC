@@ -1,6 +1,6 @@
 type RuntimeEnvironment = Record<string, string | undefined>;
 
-export const PORTAL_RUNTIME_RECOVERY_DATABASE = "portal_rollback";
+export const PORTAL_RUNTIME_RECOVERY_DATABASE = "one_training_portal_rollback";
 export const PORTAL_RUNTIME_RECOVERY_REHEARSAL_DATABASE_ENV =
   "PORTAL_RUNTIME_RECOVERY_REHEARSAL_DATABASE";
 export const PORTAL_RUNTIME_RECOVERY_PROXY_PORT = 5433;
@@ -33,10 +33,10 @@ export function portalPostgresConnectionString(env: RuntimeEnvironment): string 
   const isSafeRehearsalDatabase =
     rehearsalDatabase !== undefined &&
     env.NODE_ENV !== "production" &&
-    /^portal_rollback_rehearsal_[a-z0-9_]+$/.test(rehearsalDatabase);
+    /^one_portal_rollback_rehearsal_[a-z0-9_]+$/.test(rehearsalDatabase);
   const expectedUsername = isSafeRehearsalDatabase
-    ? "portal_rehearsal_app"
-    : "portal_recovery_app";
+    ? "one_portal_rehearsal_app"
+    : "one_portal_recovery_app";
 
   try {
     const url = new URL(connectionString);
