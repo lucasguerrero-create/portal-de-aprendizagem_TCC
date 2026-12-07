@@ -38,8 +38,8 @@ export async function probeMysqlPrimary(
   query: (statement: string) => Promise<MysqlDiagnosticRow[]>,
 ): Promise<RuntimeProbe> {
   const start = performance.now();
-  const expectedDatabase = env.NODE_ENV === "production" ? env.PORTAL_MYSQL_DATABASE :
-    env.NODE_ENV === "development" ? env.PORTAL_STAGING_MYSQL_DATABASE : undefined;
+  const expectedDatabase = env.NODE_ENV === "production" ? "lms_ensinamentos" :
+    env.NODE_ENV === "development" ? "one_training_portal_staging" : undefined;
   if (!expectedDatabase) return { status: "failed", backend: "mysql", readOnly: true,
     durationMs: elapsed(start), message: "Ambiente MySQL principal não autorizado." };
   try {
@@ -109,7 +109,7 @@ export async function probeStaging(
     await connection.query({ sql: "START TRANSACTION READ ONLY", timeout: 5000 });
     const [rows] = await connection.query({ sql: "SELECT 1 AS connected, DATABASE() AS name", timeout: 5000 });
     const result = rows as Array<{ connected: number; name: string }>;
-    if (result[0]?.connected !== 1 || result[0]?.name !== env.PORTAL_STAGING_MYSQL_DATABASE)
+    if (result[0]?.connected !== 1 || result[0]?.name !== "one_training_portal_staging")
       throw new Error("Identidade do destino de diagnóstico divergente.");
     const [tls] = await connection.query({ sql: "SHOW SESSION STATUS LIKE 'Ssl_cipher'", timeout: 5000 });
     if (!(tls as Array<{ Value: string }>)[0]?.Value) throw new Error("TLS não negociado.");

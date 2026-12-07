@@ -2,7 +2,7 @@ import { createPool, type Pool, type PoolOptions } from "mysql2/promise";
 import { normalizeMysqlCa } from "./mysql-ca";
 export { normalizeMysqlCa, InvalidMysqlCaError } from "./mysql-ca";
 
-const REQUIRED_DATABASE = "portal_app";
+const REQUIRED_DATABASE = "lms_ensinamentos";
 const REQUIRED_ENV_VARS = [
   "MYSQL_HOST",
   "MYSQL_PORT",

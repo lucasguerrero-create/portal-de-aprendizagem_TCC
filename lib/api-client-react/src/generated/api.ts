@@ -22,6 +22,7 @@ import type {
 import type {
   ActionInput,
   HealthStatus,
+  LoginChallengeResponse,
   PasswordResetCompleteInput,
   PasswordResetCompleteResponse,
   PasswordResetRequestInput,
@@ -35,6 +36,7 @@ import type {
   RetryPortalInvitationsInput,
   RuntimeDiagnosticsResponse,
   SessionInput,
+  SessionVerificationInput,
   YoutubeAvailabilityInput,
   YoutubeAvailabilityResponse
 } from './api.schemas';
@@ -734,7 +736,7 @@ export const getLoginPortalUrl = () => {
   return `/api/portal/session`
 }
 
-export const loginPortal = async (sessionInput: SessionInput, options?: Parameters<typeof customFetch>[1]): Promise<PortalResult> => {
+export const loginPortal = async (sessionInput: SessionInput, options?: Parameters<typeof customFetch>[1]): Promise<LoginChallengeResponse> => {
 
     const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
     if (!h) return {};
@@ -750,7 +752,7 @@ export const loginPortal = async (sessionInput: SessionInput, options?: Paramete
     }
     return headers;
   };
-return customFetch<PortalResult>(getLoginPortalUrl(),
+return customFetch<LoginChallengeResponse>(getLoginPortalUrl(),
   {
     ...options,
     method: 'POST',
@@ -874,6 +876,88 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getLogoutPortalMutationOptions(options));
+    }
+
+export const getVerifyPortalLoginUrl = () => {
+
+
+
+
+  return `/api/portal/session/verify`
+}
+
+export const verifyPortalLogin = async (sessionVerificationInput: SessionVerificationInput, options?: Parameters<typeof customFetch>[1]): Promise<PortalResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<PortalResult>(getVerifyPortalLoginUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(sessionVerificationInput)
+  }
+);}
+
+
+
+
+
+export const getVerifyPortalLoginMutationKey = () => ['verifyPortalLogin'] as const;
+
+export const getVerifyPortalLoginMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof verifyPortalLogin>>, TError,VerifyPortalLoginMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof verifyPortalLogin>>, TError,VerifyPortalLoginMutationVariables, TContext> => {
+
+const mutationKey = getVerifyPortalLoginMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof verifyPortalLogin>>, VerifyPortalLoginMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  verifyPortalLogin(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type VerifyPortalLoginMutationResult = NonNullable<Awaited<ReturnType<typeof verifyPortalLogin>>>
+    export type VerifyPortalLoginMutationBody = BodyType<SessionVerificationInput>
+    export type VerifyPortalLoginMutationError = ErrorType<unknown>
+    export type VerifyPortalLoginMutationVariables = {data: BodyType<SessionVerificationInput>}
+
+    export const useVerifyPortalLogin = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof verifyPortalLogin>>, TError,VerifyPortalLoginMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof verifyPortalLogin>>,
+        TError,
+        VerifyPortalLoginMutationVariables,
+        TContext
+      > => {
+      return useMutation(getVerifyPortalLoginMutationOptions(options));
     }
 
 export const getRequestPortalPasswordResetUrl = () => {

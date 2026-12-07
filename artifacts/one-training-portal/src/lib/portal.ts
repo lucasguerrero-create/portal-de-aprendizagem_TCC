@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { checkYoutubeAvailability as checkYoutubeAvailabilityApi, getPortalInvitationConfig, getPortalSession, getPortalState, loginPortal, logoutPortal, mutatePortal, retryPortalInvitations, verifyPortalCertificate, type ActionInputAction } from '@workspace/api-client-react';
+import { checkYoutubeAvailability as checkYoutubeAvailabilityApi, getPortalInvitationConfig, getPortalSession, getPortalState, loginPortal, logoutPortal, mutatePortal, retryPortalInvitations, verifyPortalCertificate, verifyPortalLogin, type ActionInputAction } from '@workspace/api-client-react';
 import type { YoutubeAvailabilityResult, YoutubeAvailabilityStatus } from '@workspace/portal-video';
 import type { CertificateVerification, Content, Person, PortalState } from '../portalTypes';
 export { enrollmentStatus, enrollmentProgress, type CourseStatus } from './enrollment-progress';
@@ -81,9 +81,15 @@ export function useRetryInvitations() {
 }
 
 export function useLogin() {
+  return useMutation({
+    mutationFn: async (input: { email: string; password: string; role: 'admin' | 'learner' }) => (await loginPortal(input)).data,
+  });
+}
+
+export function useVerifyLogin() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: async (input: { email: string; password: string; role: 'admin' | 'learner' }) => (await loginPortal(input)).data as Person | null,
+    mutationFn: async (input: { email: string; code: string }) => (await verifyPortalLogin(input)).data as Person,
     onSuccess: (person) => {
       client.clear();
       client.setQueryData(sessionKey, person);

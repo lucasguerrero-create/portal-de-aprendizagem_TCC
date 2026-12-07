@@ -1,6 +1,6 @@
 import { eq, inArray } from "drizzle-orm";
 import { db, departments, people, trainings, enrollments, feedbacks, certificates, personActivity, type Person } from "@workspace/db";
-import { certificateEligible, completedLessonIds, enrollmentEvaluation, metrics, publicPerson, safeContent, withoutLegacyMarker, type Content } from "./portal-domain";
+import { certificateEligible, completedLessonIds, enrollmentEvaluation, metrics, publicPerson, quizAnswerFeedback, safeContent, withoutLegacyMarker, type Content } from "./portal-domain";
 
 export async function portalState(person: Person) {
   // Consistent snapshot across related counters/lists.
@@ -45,7 +45,12 @@ export async function portalState(person: Person) {
           const content = e.content as Content;
           const completedLessons = e.completedAt ? e.completedLessons as string[] : completedLessonIds(content, e.lessonProgress as Record<string, import("./portal-domain").LessonProgress>);
           const current = { ...e, completedLessons };
-          return { ...withoutLegacyMarker(current), content: safeContent(content), evaluation: enrollmentEvaluation(current) };
+          return {
+            ...withoutLegacyMarker(current),
+            content: safeContent(content),
+            quizFeedback: quizAnswerFeedback(content, e.answers),
+            evaluation: enrollmentEvaluation(current),
+          };
         }),
       feedbacks: allFeedbacks.map(f => ({ ...f, ...related(f.enrollmentId) })),
       // Certificates whose enrollment does not meet its criteria stay stored but are never listed.

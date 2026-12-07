@@ -1,4 +1,7 @@
-import PDFDocument from "pdfkit";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { PDFDocument, PDFString, StandardFonts, rgb } from "pdf-lib";
 
 type CertificatePdfData = {
   id: string;
@@ -22,30 +25,69 @@ export function certificateVerificationUrl(id: string, baseUrl = portalPublicBas
 }
 
 export function buildCertificatePdf(certificate: CertificatePdfData): Promise<Buffer> {
-  return new Promise((resolve, reject) => {
-    const document = new PDFDocument({ size: "A4", margin: 54, info: { Title: `Certificado ONE · ${certificate.training}`, Author: "ONE · Portal de treinamentos" } });
-    const chunks: Buffer[] = [];
-    document.on("data", chunk => chunks.push(Buffer.from(chunk)));
-    document.on("end", () => resolve(Buffer.concat(chunks)));
-    document.on("error", reject);
+  return renderCertificate(certificate);
+}
 
-    document.rect(42, 42, 511, 758).lineWidth(2).strokeColor("#d4dde6").stroke();
-    document.moveTo(60, 60).lineTo(535, 60).lineWidth(1).strokeColor("#0056b3").stroke();
-    document.font("Helvetica-Bold").fontSize(15).fillColor("#0056b3").text("ONE · PORTAL DE TREINAMENTOS", 72, 115, { align: "center" });
-    document.font("Helvetica").fontSize(12).fillColor("#52606d").text("CERTIFICADO DE CONCLUSÃO", 72, 190, { align: "center", characterSpacing: 1.4 });
-    document.fontSize(15).fillColor("#1f2937").text("Certificamos que", 72, 260, { align: "center" });
-    document.font("Helvetica-Bold").fontSize(27).fillColor("#17324d").text(certificate.recipient, 72, 298, { align: "center" });
-    document.moveTo(145, 344).lineTo(450, 344).lineWidth(0.7).strokeColor("#cfd5db").stroke();
-    document.font("Helvetica").fontSize(14).fillColor("#1f2937").text("concluiu o treinamento", 72, 382, { align: "center" });
-    document.font("Helvetica-Bold").fontSize(20).fillColor("#0056b3").text(certificate.training, 90, 420, { align: "center", width: 415 });
-    document.font("Helvetica").fontSize(12).fillColor("#52606d").text(`Carga horária: ${certificate.duration}`, 72, 500, { align: "center" });
-    document.text(`Emitido em: ${new Intl.DateTimeFormat("pt-BR", { dateStyle: "long", timeZone: "America/Sao_Paulo" }).format(certificate.issuedAt)}`, { align: "center" });
-    document.font("Helvetica-Bold").fontSize(10).fillColor("#1f2937").text(`Identificador único: ${certificate.id}`, 72, 620, { align: "center" });
-    document.font("Helvetica").fontSize(9).fillColor("#52606d").text("Verificação pública:", 72, 642, { align: "center" });
-    document.fontSize(8).fillColor("#0056b3").text(certificate.verificationUrl, 48, 658, {
-      align: "center", width: 500, link: certificate.verificationUrl, underline: true,
+const templateFile = path.join(path.dirname(fileURLToPath(import.meta.url)), "assets", "one-certificate-template.pdf");
+const certificateDate = (value: Date) =>
+  new Intl.DateTimeFormat("pt-BR", { dateStyle: "long", timeZone: "America/Sao_Paulo" }).format(value);
+
+async function renderCertificate(certificate: CertificatePdfData): Promise<Buffer> {
+  const template = await readFile(templateFile);
+  const document = await PDFDocument.load(template);
+  const page = document.getPages()[0];
+  if (!page) throw new Error("The certificate template must contain a page.");
+
+  document.setTitle(`Certificado ONE · ${certificate.training}`);
+  document.setAuthor("ONE · Portal de treinamentos");
+  const regular = await document.embedFont(StandardFonts.Helvetica);
+  const bold = await document.embedFont(StandardFonts.HelveticaBold);
+  const pageHeight = page.getHeight();
+  const valueX = 535;
+  const maxValueWidth = page.getWidth() - valueX - 28;
+  const white = rgb(1, 1, 1);
+  const addValue = (text: string, baselineFromTop: number, font = regular, maxSize = 14) => {
+    let size = maxSize;
+    while (size > 7 && font.widthOfTextAtSize(text, size) > maxValueWidth) size -= 0.5;
+    page.drawText(text, {
+      x: valueX,
+      y: pageHeight - baselineFromTop,
+      size,
+      font,
+      color: white,
+      maxWidth: maxValueWidth,
     });
-    document.moveTo(60, 780).lineTo(535, 780).lineWidth(1).strokeColor("#0056b3").stroke();
-    document.end();
+  };
+
+  // Baselines align with the labels already printed in the supplied landscape template.
+  addValue(certificate.recipient, 332.58, bold, 15);
+  addValue(certificate.training, 358.09, regular, 13.5);
+  addValue(certificate.duration, 383.6, regular, 13.5);
+  addValue(certificateDate(certificate.issuedAt), 409.11, regular, 13.5);
+
+  const footer = `Código ${certificate.id} · Verificação ${certificate.verificationUrl}`;
+  const footerSize = 6;
+  const footerWidth = regular.widthOfTextAtSize(footer, footerSize);
+  const footerX = Math.max(18, (page.getWidth() - footerWidth) / 2);
+  const footerY = 13;
+  page.drawText(footer, {
+    x: footerX,
+    y: footerY,
+    size: footerSize,
+    font: regular,
+    color: rgb(0.31, 0.36, 0.42),
   });
+  const annotation = document.context.obj({
+    Type: "Annot",
+    Subtype: "Link",
+    Rect: [footerX, footerY - 1, footerX + footerWidth, footerY + footerSize + 2],
+    Border: [0, 0, 0],
+    A: {
+      Type: "Action",
+      S: "URI",
+      URI: PDFString.of(certificate.verificationUrl),
+    },
+  });
+  page.node.addAnnot(document.context.register(annotation));
+  return Buffer.from(await document.save({ useObjectStreams: false }));
 }

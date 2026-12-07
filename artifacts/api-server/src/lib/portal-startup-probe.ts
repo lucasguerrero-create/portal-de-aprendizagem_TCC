@@ -30,9 +30,7 @@ export async function probePublishedRuntime(
     readOnly: true,
   };
   if (backend !== "mysql" || !getConnection) return { ...base, status: "skipped" as const };
-  const expectedDatabase = env.NODE_ENV === "production"
-    ? env.PORTAL_MYSQL_DATABASE
-    : env.PORTAL_STAGING_MYSQL_DATABASE;
+  const expectedDatabase = env.NODE_ENV === "production" ? "lms_ensinamentos" : "one_training_portal_staging";
   const expectedServerName = (env.NODE_ENV === "production"
     ? env.PORTAL_MYSQL_TLS_SERVER_NAME : env.PORTAL_STAGING_MYSQL_TLS_SERVER_NAME)?.trim().toLowerCase();
   let connection: StartupProbeConnection | undefined;

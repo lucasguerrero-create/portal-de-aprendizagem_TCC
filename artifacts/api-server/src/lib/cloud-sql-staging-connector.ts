@@ -1,7 +1,7 @@
 import { Connector, GoogleAuth, IpAddressTypes } from "@google-cloud/cloud-sql-connector";
 import mysql, { type Connection } from "mysql2/promise";
 
-const STAGING_DATABASE = "portal_staging";
+const STAGING_DATABASE = "one_training_portal_staging";
 const CREDENTIALS_SECRET = "PORTAL_STAGING_CLOUD_SQL_CREDENTIALS_JSON";
 const INSTANCE_NAME_ENV = "PORTAL_STAGING_MYSQL_INSTANCE_CONNECTION_NAME";
 
@@ -50,7 +50,7 @@ export async function openCloudSqlStagingConnection(
   const rawCredentials = env[CREDENTIALS_SECRET];
 
   if (database !== STAGING_DATABASE || !user || !password) {
-    throw new Error("A conexão pelo Connector exige as credenciais configuradas para o banco de staging.");
+    throw new Error("A conexão pelo Connector aceita somente as credenciais existentes de staging.");
   }
   if (
     !instanceConnectionName ||

@@ -16,7 +16,7 @@ const ca = [...body.matchAll(/"([^"]+)"/g)].map(match => match[1]).join("\n");
 const env = {
   NODE_ENV: "development",
   PORTAL_STAGING_MYSQL_HOST: "192.0.2.1", PORTAL_STAGING_MYSQL_PORT: "3306",
-  PORTAL_STAGING_MYSQL_DATABASE: "portal_staging",
+  PORTAL_STAGING_MYSQL_DATABASE: "one_training_portal_staging",
   PORTAL_STAGING_MYSQL_TLS_SERVER_NAME: "instance.synthetic.invalid",
   PORTAL_STAGING_MYSQL_USER: "synthetic-user", PORTAL_STAGING_MYSQL_PASSWORD: "synthetic-password",
   PORTAL_STAGING_MYSQL_CA: ca,
@@ -44,7 +44,7 @@ test("production diagnostics hide staging configuration even if stale variables 
   const config = diagnosticConfiguration({
     NODE_ENV: "production",
     PORTAL_STAGING_MYSQL_HOST: "staging-host.invalid",
-    PORTAL_STAGING_MYSQL_DATABASE: "portal_staging",
+    PORTAL_STAGING_MYSQL_DATABASE: "one_training_portal_staging",
     PORTAL_STAGING_MYSQL_USER: "staging-user",
     PORTAL_STAGING_MYSQL_PASSWORD: "staging-password",
     GCP_MYSQL_SSL_CA: "staging-ca",
@@ -58,7 +58,7 @@ test("production diagnostics hide staging configuration even if stale variables 
   assert.ok(!JSON.stringify(config).includes("staging-password"));
 });
 test("configuration reports recovery mode and URL presence without exposing values", () => {
-  const recoveryUrl = "postgresql://sample_user:sample_password@127.0.0.1:5433/portal_rollback";
+  const recoveryUrl = "postgresql://synthetic-user:synthetic-password@127.0.0.1:5433/one_training_portal_rollback";
   const config = diagnosticConfiguration({
     PORTAL_PG_CONNECTION_MODE: "cloud-sql-auth-proxy",
     PORTAL_RUNTIME_RECOVERY_PG_URL: recoveryUrl,
@@ -70,13 +70,10 @@ test("configuration reports recovery mode and URL presence without exposing valu
 });
 test("MySQL primary diagnostic accepts only the environment's intended database and verified TLS", async () => {
   const queries: string[] = [];
-  const result = await probeMysqlPrimary({
-    NODE_ENV: "development",
-    PORTAL_STAGING_MYSQL_DATABASE: "portal_staging",
-  }, async statement => {
+  const result = await probeMysqlPrimary({ NODE_ENV: "development" }, async statement => {
     queries.push(statement);
     return statement.startsWith("SELECT")
-      ? [{ connected: 1, name: "portal_staging" }]
+      ? [{ connected: 1, name: "one_training_portal_staging" }]
       : [{ Value: "verified-cipher" }];
   });
   assert.equal(result.status, "connected");
@@ -88,11 +85,8 @@ test("MySQL primary diagnostic accepts only the environment's intended database 
     "SELECT 1 AS connected, DATABASE() AS name",
     "SHOW SESSION STATUS LIKE 'Ssl_cipher'",
   ]);
-  const production = await probeMysqlPrimary({
-    NODE_ENV: "production",
-    PORTAL_MYSQL_DATABASE: "portal_app",
-  }, async statement =>
-    statement.startsWith("SELECT") ? [{ connected: 1, name: "portal_staging" }] : [{ Value: "cipher" }]);
+  const production = await probeMysqlPrimary({ NODE_ENV: "production" }, async statement =>
+    statement.startsWith("SELECT") ? [{ connected: 1, name: "one_training_portal_staging" }] : [{ Value: "cipher" }]);
   assert.equal(production.status, "failed");
   const wrongEnvironment = await probeMysqlPrimary({ NODE_ENV: "test" }, async () => {
     throw new Error("Must not query an unapproved environment.");
@@ -105,11 +99,11 @@ test("staging uses strict TLS and only a read-only transaction with SELECT 1", a
   const result = await probeStaging(env, async options => {
     const ssl = options.ssl as { rejectUnauthorized: boolean; verifyIdentity: boolean };
     assert.equal(ssl.rejectUnauthorized, true); assert.equal(ssl.verifyIdentity, true);
-    assert.equal(options.database, "portal_staging");
+    assert.equal(options.database, "one_training_portal_staging");
     return {
       query: async ({ sql }: { sql: string }) => {
         queries.push(sql);
-        if (sql.startsWith("SELECT")) return [[{ connected: 1, name: "portal_staging" }], []];
+        if (sql.startsWith("SELECT")) return [[{ connected: 1, name: "one_training_portal_staging" }], []];
         if (sql.startsWith("SHOW")) return [[{ Value: "verified-cipher" }], []];
         return [[], []];
       },
@@ -149,7 +143,7 @@ test("runtime diagnostics probes only the staging database in development", asyn
     primary: async () => ({ status: "connected", backend: "mysql", readOnly: true, durationMs: 1 }),
     staging: async env => {
       stagingProbes++;
-      assert.equal(env.PORTAL_STAGING_MYSQL_DATABASE, "portal_staging");
+      assert.equal(env.PORTAL_STAGING_MYSQL_DATABASE, "one_training_portal_staging");
       return { status: "connected", backend: "mysql", readOnly: true, durationMs: 1 };
     },
     storage: async () => ({ status: "not_configured", readOnly: true, durationMs: 1 }),
@@ -166,7 +160,7 @@ test("optional Cloud SQL Connector staging probe is read-only and closes its con
     {
       ...env,
       PORTAL_STAGING_MYSQL_CONNECTION_MODE: "cloud-sql-connector",
-      PORTAL_STAGING_MYSQL_INSTANCE_CONNECTION_NAME: "sample-project:us-central1:sample-mysql",
+      PORTAL_STAGING_MYSQL_INSTANCE_CONNECTION_NAME: "project-id:us-east1:mysql-onec-dev",
       PORTAL_STAGING_CLOUD_SQL_CREDENTIALS_JSON: "{\"type\":\"service_account\",\"private_key\":\"not-logged\"}",
     },
     async () => {
@@ -177,7 +171,7 @@ test("optional Cloud SQL Connector staging probe is read-only and closes its con
       connection: {
         query: async ({ sql }: { sql: string }) => {
           queries.push(sql);
-          if (sql.startsWith("SELECT")) return [[{ connected: 1, name: "portal_staging" }], []];
+          if (sql.startsWith("SELECT")) return [[{ connected: 1, name: "one_training_portal_staging" }], []];
           if (sql.startsWith("SHOW")) return [[{ Value: "TLS_AES_256_GCM_SHA384" }], []];
           return [[], []];
         },
@@ -207,7 +201,7 @@ test("connector mode never falls back to direct MySQL when its credentials are m
   const result = await probeStaging({
     ...env,
     PORTAL_STAGING_MYSQL_CONNECTION_MODE: "cloud-sql-connector",
-    PORTAL_STAGING_MYSQL_INSTANCE_CONNECTION_NAME: "sample-project:us-central1:sample-mysql",
+    PORTAL_STAGING_MYSQL_INSTANCE_CONNECTION_NAME: "project-id:us-east1:mysql-onec-dev",
   }, async () => {
     directConnectCalled = true;
     throw new Error("Direct route must not be used for connector mode.");
@@ -221,7 +215,7 @@ test("connector errors never reveal the supplied credential JSON", async () => {
   const result = await probeStaging({
     ...env,
     PORTAL_STAGING_MYSQL_CONNECTION_MODE: "cloud-sql-connector",
-    PORTAL_STAGING_MYSQL_INSTANCE_CONNECTION_NAME: "sample-project:us-central1:sample-mysql",
+    PORTAL_STAGING_MYSQL_INSTANCE_CONNECTION_NAME: "project-id:us-east1:mysql-onec-dev",
     PORTAL_STAGING_CLOUD_SQL_CREDENTIALS_JSON: secretJson,
   }, async () => {
     throw new Error("Direct route must not be used for connector mode.");
@@ -240,7 +234,7 @@ test("connection failures are sanitized and never change the primary connection"
   assert.ok(!result.message!.includes(env.PORTAL_STAGING_MYSQL_PASSWORD));
   assert.ok(!result.message!.includes(env.PORTAL_STAGING_MYSQL_HOST));
   let opened = false;
-  const invalid = await probeStaging({ ...env, PORTAL_STAGING_MYSQL_DATABASE: "portal_app" }, async () => {
+  const invalid = await probeStaging({ ...env, PORTAL_STAGING_MYSQL_DATABASE: "lms_ensinamentos" }, async () => {
     opened = true; throw new Error("must not connect");
   });
   assert.equal(invalid.status, "failed"); assert.equal(opened, false);

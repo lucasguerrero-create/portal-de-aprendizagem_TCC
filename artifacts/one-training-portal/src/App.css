@@ -100,3 +100,21 @@ select{font:inherit}select:focus-visible,button:focus-visible{outline:2px solid 
 @media(max-width:800px){.person-head{flex-direction:column}.person-facts{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:580px){.person-facts{grid-template-columns:1fr}.person-head .button{width:100%}}
 .text-end-marker{display:block;margin-top:14px;color:#697482;font-size:10px}.lesson-item.locked{cursor:not-allowed;opacity:.55}
+.quiz-options label .quiz-option-text{flex:1;min-width:0}
+.quiz-options label .quiz-option-result{flex:none;color:#58616c;font-size:9px;font-weight:700}
+.quiz-options label.quiz-answer-correct,.quiz-options label.quiz-answer-correct:hover{border-color:#a7d3ad;background:#eff8f0;color:#245d2d}
+.quiz-options label.quiz-answer-incorrect,.quiz-options label.quiz-answer-incorrect:hover{border-color:#e5b0b0;background:#fff1f1;color:#842d2d}
+.quiz-answer-correct input{accent-color:#31834a}.quiz-answer-incorrect input{accent-color:#bd3e3e}
+.quiz-explanation{display:grid;gap:4px;margin-top:11px;border-left:3px solid #697482;background:#f6f8fa;padding:11px 13px;color:var(--body-ink);font-size:11px;line-height:1.6}
+.quiz-explanation-correct{border-left-color:#31834a;background:#f4faf5}
+.quiz-explanation-incorrect{border-left-color:#bd3e3e;background:#fff7f7}
+.quiz-explanation p{margin:0}.quiz-question-result{font-weight:700;color:var(--ink)}
+.card-summary,.course-intro>p,.overview-panel>p,.lesson-summary,.quiz-explanation p:last-child{white-space:pre-wrap}
+.support-text-editor{min-height:150px;overflow:auto;border:1px solid #cfd5db;background:#fff;padding:10px 12px;color:var(--ink);font-size:12px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
+.support-text-editor:focus{outline:2px solid #8ab5dc;outline-offset:1px}
+.support-text-editor table,.lesson-summary-rich table{width:max-content;max-width:100%;border-collapse:collapse;margin:8px 0}
+.support-text-editor th,.support-text-editor td,.lesson-summary-rich th,.lesson-summary-rich td{min-width:48px;border:1px solid #cbd3dc;padding:6px 8px;text-align:left;vertical-align:top}
+.support-text-editor th,.lesson-summary-rich th{background:#f3f6f8;font-weight:600}
+.support-text-editor p,.lesson-summary-rich p{margin:7px 0}
+.support-text-editor ul,.support-text-editor ol,.lesson-summary-rich ul,.lesson-summary-rich ol{padding-left:22px}
+.lesson-summary-rich{overflow-x:auto}

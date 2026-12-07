@@ -160,17 +160,34 @@ paths:
               $ref: "#/components/schemas/SessionInput"
       responses:
         "200":
-          description: Validated identity
+          description: Password verified; email verification code sent. No session is created yet.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/PortalResult"
+                $ref: "#/components/schemas/LoginChallengeResponse"
     delete:
       operationId: logoutPortal
       tags: [portal]
       responses:
         "200":
           description: Session revoked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PortalResult"
+  /portal/session/verify:
+    post:
+      operationId: verifyPortalLogin
+      tags: [portal]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SessionVerificationInput"
+      responses:
+        "200":
+          description: Code verified and portal session created.
           content:
             application/json:
               schema:
@@ -336,6 +353,24 @@ components:
         email: { type: string }
         password: { type: string }
         role: { type: string, enum: [admin, learner] }
+    SessionVerificationInput:
+      type: object
+      required: [email, code]
+      additionalProperties: false
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        code: { type: string, pattern: "^[0-9]{8}$" }
+    LoginChallengeResponse:
+      type: object
+      required: [data]
+      additionalProperties: false
+      properties:
+        data:
+          type: object
+          required: [verificationRequired]
+          additionalProperties: false
+          properties:
+            verificationRequired: { type: boolean, const: true }
     PasswordResetRequestInput:
       type: object
       required: [email]

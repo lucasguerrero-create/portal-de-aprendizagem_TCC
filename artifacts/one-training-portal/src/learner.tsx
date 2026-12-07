@@ -8,6 +8,7 @@ import { Link, useLocation } from 'wouter';
 import { lessonHasVideo } from '@workspace/portal-video';
 import { YoutubeLessonVideo } from './components/YoutubeLessonVideo';
 import { TrainingCardIcon } from './components/TrainingCardIcon';
+import { supportTextDisplayHtml } from './lib/support-text';
 import type { Content, Enrollment, Lesson, LessonProgress, PortalState } from './portalTypes';
 import { Shell } from './shell';
 import { PortalLogo } from './components/PortalLogo';
@@ -205,6 +206,14 @@ function CourseView({ state, enrollment }: { state: PortalState; enrollment: Enr
   const [tab, setTab] = useState<1 | 2 | 3>(1);
   const [answers, setAnswers] = useState<(number | null)[]>(() => course.quiz.map((_, i) => enrollment.answers?.[i] ?? null));
   const [quizAttempted, setQuizAttempted] = useState(false);
+  const [retryStarted, setRetryStarted] = useState(false);
+  const answersMatchLastAttempt = enrollment.answers !== null &&
+    answers.length === enrollment.answers.length &&
+    answers.every((answer, index) => answer === enrollment.answers?.[index]);
+  const quizFeedbackVisible = answersMatchLastAttempt &&
+    Array.isArray(enrollment.quizFeedback) &&
+    enrollment.quizFeedback.length === course.quiz.length;
+  const quizAnswersChanged = enrollment.answers !== null && !retryStarted && !answersMatchLastAttempt;
   const [rating, setRating] = useState(feedback?.rating ?? 0);
   const [comment, setComment] = useState(feedback?.comment ?? '');
   const textEndRef = useRef<HTMLSpanElement>(null);
@@ -216,6 +225,7 @@ function CourseView({ state, enrollment }: { state: PortalState; enrollment: Enr
   useEffect(() => { if (feedback) { setRating(feedback.rating); setComment(feedback.comment); } }, [feedback?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const activeLesson = lessons.find((l) => l.id === activeLessonId);
   const activeProgress = activeLesson ? lessonProgress[activeLesson.id] : undefined;
+  const richSupportHtml = activeLesson ? supportTextDisplayHtml(activeLesson.summary) : null;
   const progress = enrollmentProgress(enrollment);
   const selectLesson = (lesson: Lesson) => {
     const index = lessons.findIndex(item => item.id === lesson.id);
@@ -251,7 +261,18 @@ function CourseView({ state, enrollment }: { state: PortalState; enrollment: Enr
   const submitQuiz = () => {
     setQuizAttempted(true);
     if (answeredCount !== course.quiz.length) return;
-    quizAction.mutate({ action: 'quiz', data: { enrollmentId: enrollment.id, answers } }, { onSuccess: () => setTab(3) });
+    quizAction.mutate({ action: 'quiz', data: { enrollmentId: enrollment.id, answers } }, {
+      onSuccess: () => {
+        setRetryStarted(false);
+        setTab(2);
+      },
+    });
+  };
+  const startNewQuizAttempt = () => {
+    setAnswers(course.quiz.map(() => null));
+    setQuizAttempted(false);
+    setRetryStarted(true);
+    quizAction.reset();
   };
   const beginVideo = (video: HTMLVideoElement) => {
     const durationSeconds = video.duration;
@@ -354,7 +375,7 @@ function CourseView({ state, enrollment }: { state: PortalState; enrollment: Enr
             onEnded={durationSeconds => consumptionAction.mutateAsync({ action: 'consumption', data: { enrollmentId: enrollment.id, lessonId: activeLesson.id, event: 'videoEnded', durationSeconds } })} />
           : activeLesson.kind === 'Vídeo' && <div className="video-player" role="note" aria-label="Aula sem vídeo anexado" data-testid="status-no-video"><div className="player-copy"><span className="player-icon"><VideoOff size={22} /></span><b>Esta aula não possui vídeo anexado</b><small>Estude pelo texto de apoio e materiais complementares.</small></div></div>}
         <section className="support-panel">
-          <span className="eyebrow">Texto de apoio</span><h3>Resumo da aula</h3><p className="lesson-summary">{activeLesson.summary}</p>
+          <span className="eyebrow">Texto de apoio</span><h3>Resumo da aula</h3>{richSupportHtml === null ? <p className="lesson-summary">{activeLesson.summary}</p> : <div className="lesson-summary lesson-summary-rich" dangerouslySetInnerHTML={{ __html: richSupportHtml }} />}
           {activeLesson.notes.length > 0 && <><h4>Pontos importantes</h4><ul className="check-list">{activeLesson.notes.map((note) => <li key={note}><CheckCircle2 size={16} />{note}</li>)}</ul></>}
           {activeLesson.materials.length > 0 && <div className="materials"><h4>Materiais complementares</h4><p>Os materiais em PDF abrem em uma nova aba para consulta.</p><div className="material-actions">{activeLesson.materials.map((item, i) => <a key={i} className="material-button" href={lessonMaterialViewUrl(enrollment.id, activeLesson.id, i)} target="_blank" rel="noreferrer" onClick={refreshAfterDownload} aria-label={`Abrir material ${item.title} em PDF`} data-testid={`link-material-${i}`}><FileText size={16} />{item.title}<span className="material-open-label">Abrir PDF</span><ExternalLink size={14} /></a>)}</div></div>}
           {lessonHasVisibleText(activeLesson) && <span className="text-end-marker" ref={textEndRef} data-testid="status-text-end">Fim do texto de apoio</span>}
@@ -372,12 +393,45 @@ function CourseView({ state, enrollment }: { state: PortalState; enrollment: Enr
     {tab === 2 && lessonsComplete && <section className="quiz-panel"><span className="eyebrow">Etapa 2 · verificação de aprendizagem</span><h2>Quiz de Fixação</h2>
       {n === 0 ? <p className="quiz-intro">Este treinamento não possui perguntas de quiz.</p> : <>
         <p className="quiz-intro">Responda {n === 1 ? 'à pergunta' : `às ${n} perguntas`} sobre {course.category.toLocaleLowerCase('pt-BR')}. A nota mínima é {criteria.passingScore}%. Tentativas disponíveis: {attemptsRemaining}.</p>
-        {course.quiz.map((q, qi) => <fieldset className="quiz-question" key={qi}><legend><b>{String(qi + 1).padStart(2, '0')}</b>{q.prompt}</legend><div className="quiz-options">{q.options.map((option, oi) => <label key={oi} className={answers[qi] === oi ? 'chosen' : ''}><input type="radio" name={`question-${enrollment.id}-${qi}`} aria-label={`Pergunta ${qi + 1}: ${option}`} checked={answers[qi] === oi} onChange={() => setAnswers((cur) => cur.map((a, i) => (i === qi ? oi : a)))} data-testid={`input-quiz-${qi}-${oi}`} />{option}</label>)}</div></fieldset>)}
+        {course.quiz.map((q, qi) => {
+          const feedback = quizFeedbackVisible ? enrollment.quizFeedback?.[qi] : undefined;
+          return <fieldset className="quiz-question" key={qi}>
+            <legend><b>{String(qi + 1).padStart(2, '0')}</b>{q.prompt}</legend>
+            <div className="quiz-options">{q.options.map((option, oi) => {
+              const correct = feedback?.correctAnswer === oi;
+              const selected = answers[qi] === oi;
+              const resultClass = feedback ? correct ? 'quiz-answer-correct' : 'quiz-answer-incorrect' : '';
+              const resultLabel = feedback
+                ? correct ? (selected ? 'Sua resposta · Correta' : 'Resposta correta')
+                  : (selected ? 'Sua resposta · Incorreta' : 'Incorreta')
+                : '';
+              return <label key={oi} className={`quiz-option ${selected ? 'chosen' : ''} ${resultClass}`}>
+                <input
+                  type="radio"
+                  name={`question-${enrollment.id}-${qi}`}
+                  aria-label={`Pergunta ${qi + 1}: ${option}${feedback ? correct ? ', resposta correta' : ', resposta incorreta' : ''}`}
+                  checked={selected}
+                  disabled={completed || attemptsRemaining === 0 || quizAction.isPending || (submitted && !retryStarted)}
+                  onChange={() => setAnswers((cur) => cur.map((a, i) => (i === qi ? oi : a)))}
+                  data-testid={`input-quiz-${qi}-${oi}`}
+                />
+                <span className="quiz-option-text">{option}</span>
+                {feedback && <span className="quiz-option-result">{resultLabel}</span>}
+              </label>;
+            })}</div>
+            {feedback && <div className={`quiz-explanation ${feedback.isCorrect ? 'quiz-explanation-correct' : 'quiz-explanation-incorrect'}`} role="note" data-testid={`quiz-explanation-${qi}`}>
+              <p className="quiz-question-result" role="status">{feedback.isCorrect ? 'Você acertou esta questão.' : 'Sua resposta não está correta.'}</p>
+              <p><strong>Explicação: </strong>{feedback.explanation || 'A explicação ainda não foi cadastrada pela administração.'}</p>
+            </div>}
+          </fieldset>;
+        })}
         {quizAttempted && answeredCount < n && <p className="alert-message" role="alert" data-testid="status-quiz-incomplete">Responda às {n} perguntas antes de enviar. Você respondeu {answeredCount} de {n}.</p>}
+        {retryStarted && <p className="success-message" role="status" data-testid="status-quiz-retry-started">Nova tentativa iniciada. Todas as respostas estão em branco; o resultado anterior continua no histórico.</p>}
         {quizAction.isError && <p className="alert-message" role="alert">{errorMessage(quizAction.error)}</p>}
         {submitted && <p className={completed ? 'success-message' : 'alert-message'} role="status" data-testid="status-quiz-submitted">Última pontuação: {pct(enrollment.score)}. {completed ? 'Treinamento concluído e certificado disponível.' : enrollment.quizAttempts >= criteria.maxAttempts ? 'Limite de tentativas atingido.' : `Para concluir, atinja ${criteria.passingScore}%.`}</p>}
+        {quizAnswersChanged && <p className="alert-message" role="status">Você alterou respostas desde a última tentativa. Envie novamente para receber a correção atualizada.</p>}
         {enrollment.quizHistory.length > 0 && <div className="attempt-history"><b>Histórico de tentativas</b>{enrollment.quizHistory.map((entry) => <p key={entry.attempt}>Tentativa {entry.attempt}: {pct(entry.score)} · {formatDate(entry.submittedAt)}</p>)}</div>}
-        <div className="quiz-submit-row"><span>{lessonsComplete ? 'A nota mínima também é necessária para concluir.' : 'Conclua todas as aulas antes de enviar o quiz.'}</span><button className="button button-primary" disabled={quizAction.isPending || completed || attemptsRemaining === 0 || !lessonsComplete} onClick={submitQuiz} type="button" data-testid="button-submit-quiz">{quizAction.isPending ? 'Enviando...' : submitted ? 'Enviar nova tentativa' : 'Enviar respostas'}<ChevronRight size={16} /></button></div>
+        <div className="quiz-submit-row"><span>{lessonsComplete ? 'A nota mínima também é necessária para concluir.' : 'Conclua todas as aulas antes de enviar o quiz.'}</span><button className="button button-primary" disabled={quizAction.isPending || completed || attemptsRemaining === 0 || !lessonsComplete} onClick={submitted && !retryStarted ? startNewQuizAttempt : submitQuiz} type="button" data-testid="button-submit-quiz">{quizAction.isPending ? 'Enviando...' : submitted && !retryStarted ? 'Iniciar nova tentativa' : 'Enviar respostas'}<ChevronRight size={16} /></button></div>
       </>}
     </section>}
     {tab === 3 && completed && <section className="completion-wrap">

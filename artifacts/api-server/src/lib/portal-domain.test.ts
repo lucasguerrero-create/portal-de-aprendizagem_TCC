@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { PDFDocument } from "pdf-lib";
 import {
   activeTimeCredit, activityIntervalCredit, assertQuizPrerequisites, canAuthenticatePortalPerson, canPerformPortalAction,
   contentSchema, criteriaFor, enrollmentEvaluation, escapeHtml, grade, initialAdminBootstrapEnabled,
-  certificateEligible, meetsCompletionCriteria, metrics, quizAttemptsUsed, passwordHash, passwordMatches, PortalError,
+  certificateEligible, meetsCompletionCriteria, metrics, quizAnswerFeedback, quizAttemptsUsed, passwordHash, passwordMatches, PortalError,
   attachmentIds, completedLessonIds, emptyLessonProgress, lessonIsComplete, requiredLessonsComplete, resetVideoProgressForSource, safeContent, type Content,
   videoCompletionTimeSatisfied, videoWatchAdvance,
 } from "./portal-domain";
@@ -136,7 +137,7 @@ test("person interval watermark rejects replay, overlap, stale/future and excess
 });
 
 const content: Content = { id: "test", title: "Test", category: "test", duration: "1 min", summary: "", objectives: [], completionCriteria: { requireLessons: false, passingScore: 0, maxAttempts: 3 }, modules: [],
-  quiz: [{ prompt: "Question", options: ["Yes", "No"], answer: 0 }, { prompt: "Another", options: ["Yes", "No"], answer: 1 }] };
+  quiz: [{ prompt: "Question", options: ["Yes", "No"], answer: 0, explanation: "A primeira resposta é correta por este motivo." }, { prompt: "Another", options: ["Yes", "No"], answer: 1, explanation: "A segunda resposta é correta por este motivo." }] };
 const row = (values: Partial<Enrollment> = {}) => ({ id: "e", personId: "p", trainingId: "t", departmentId: null, content, completedLessons: [],
   answers: null, score: null, assignedAt: new Date(), completedAt: null, ...values } as Enrollment);
 test("empty metrics distinguish zero from no quiz average", () => {
@@ -155,7 +156,35 @@ test("zero score still produces a valid completion result", () => {
 });
 test("learner content removes answer keys without mutating persisted source", () => {
   assert.equal("answer" in safeContent(content).quiz[0], false);
+  assert.equal("explanation" in safeContent(content).quiz[0], false);
   assert.equal(content.quiz[0].answer, 0);
+  assert.equal(content.quiz[0].explanation, "A primeira resposta é correta por este motivo.");
+});
+test("lesson support text keeps pasted tables and safe formatting while removing unsafe HTML", () => {
+  const summary = '<table style="border-collapse:collapse"><tbody><tr><th colspan="2" style="background-color:#dce6f1" onclick="alert(1)">Cabeçalho</th></tr><tr><td>Conteúdo</td><td><img src=x onerror="alert(2)"><script>alert(3)</script><b>Seguro</b></td></tr></tbody></table>';
+  const input = {
+    ...content,
+    modules: [{ number: "01", title: "Módulo", lessons: [{ id: "tabela", title: "Aula", kind: "Leitura" as const, duration: "", summary, notes: [], materials: [] }] }],
+  };
+  const saved = contentSchema.parse(input);
+  const savedSummary = saved.modules[0].lessons[0].summary;
+  assert.match(savedSummary, /<table/i);
+  assert.match(savedSummary, /colspan="2"/i);
+  assert.match(savedSummary, /background-color:\s*#dce6f1/i);
+  assert.match(savedSummary, /<b>Seguro<\/b>/i);
+  assert.doesNotMatch(savedSummary, /onclick|onerror|<script|<img|javascript:/i);
+
+  const legacy = { ...content, modules: [{ number: "01", title: "Módulo", lessons: [{ id: "legacy", title: "Aula", kind: "Leitura" as const, duration: "", summary: "Linha um\nLinha dois", notes: [], materials: [] }] }] };
+  assert.equal(contentSchema.parse(legacy).modules[0].lessons[0].summary, "Linha um\nLinha dois");
+});
+test("quiz answer feedback reveals the correct option and explanation only after a complete attempt", () => {
+  assert.equal(quizAnswerFeedback(content, null), null);
+  assert.deepEqual(quizAnswerFeedback(content, [1, 1]), [
+    { selectedAnswer: 1, correctAnswer: 0, isCorrect: false, explanation: "A primeira resposta é correta por este motivo." },
+    { selectedAnswer: 1, correctAnswer: 1, isCorrect: true, explanation: "A segunda resposta é correta por este motivo." },
+  ]);
+  assert.equal(quizAnswerFeedback(content, [1]), null);
+  assert.equal(quizAnswerFeedback(content, [9, 1]), null);
 });
 test("password hashing is salted and rejects incorrect passwords", () => {
   const hash = passwordHash("Example123!");
@@ -296,7 +325,7 @@ test("password change is limited to the mandatory first-access flow", () => {
   assert.equal(canPerformPortalAction("learner", false, "consumption"), true);
   assert.equal(canPerformPortalAction("admin", false, "quiz"), false);
 });
-test("real certificate PDF is generated with a unique verification path", async () => {
+test("certificate PDF overlays recipient data on the supplied template and keeps public verification", async () => {
   const publicBaseUrl = portalPublicBaseUrl("https://portal.example/");
   const verificationUrl = certificateVerificationUrl("test-certificate-unique-id", publicBaseUrl);
   assert.equal(verificationUrl, "https://portal.example/verify/test-certificate-unique-id");
@@ -314,6 +343,9 @@ test("real certificate PDF is generated with a unique verification path", async 
   const pdfText = pdf.toString("latin1");
   assert.ok(pdfText.includes("/URI"), "PDF link annotation should be clickable");
   assert.ok(pdfText.includes(verificationUrl), "PDF should contain the complete verification URL");
+  const rendered = await PDFDocument.load(pdf);
+  assert.equal(rendered.getPageCount(), 1);
+  assert.ok(Math.abs(rendered.getPage(0).getWidth() - 842.25) < 0.1, "the landscape template dimensions should be preserved");
   assert.throws(() => portalPublicBaseUrl("http://portal.example"));
 });
 

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import sanitizeHtml from "sanitize-html";
 import { lessonHasVideo, lessonVideoSourceKey, normalizeYoutubeUrl, YOUTUBE_URL_HELP } from "@workspace/portal-video";
 import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import type { Enrollment, Person } from "@workspace/db";
@@ -6,9 +7,54 @@ import type { Enrollment, Person } from "@workspace/db";
 const label = z.string().trim().min(1).max(300);
 const draftLabel = z.string().max(300);
 const material = z.object({ title: draftLabel, body: z.string().max(30000).default(""), uploadId: z.string().optional() });
+const supportMarkupTag = /<\s*\/?\s*(?:table|thead|tbody|tfoot|tr|th|td|caption|colgroup|col|p|br|div|span|strong|b|em|i|u|s|ul|ol|li|h[1-6]|blockquote)\b/i;
+const safeSupportStyles = {
+  "*": {
+    color: [/^(?:#[\da-f]{3,8}|rgba?\([\d\s.,%]+\)|[a-z]{1,20})$/i],
+    "background-color": [/^(?:#[\da-f]{3,8}|rgba?\([\d\s.,%]+\)|[a-z]{1,20})$/i],
+    "text-align": [/^(?:left|center|right|justify)$/i],
+    "vertical-align": [/^(?:top|middle|bottom|baseline)$/i],
+    "font-weight": [/^(?:normal|bold|[1-9]00)$/i],
+    "font-style": [/^(?:normal|italic|oblique)$/i],
+    "text-decoration": [/^(?:none|underline|line-through)$/i],
+    "font-size": [/^\d+(?:\.\d+)?(?:px|pt|em|rem|%)$/i],
+    "font-family": [/^[a-z\d ,"'-]{1,100}$/i],
+    "line-height": [/^(?:normal|\d+(?:\.\d+)?(?:px|pt|em|rem|%)?)$/i],
+    "border": [/^(?:(?:0|\d+(?:\.\d+)?)(?:px|pt|em)?\s+)?(?:none|solid|dashed|dotted|double)(?:\s+(?:#[\da-f]{3,8}|[a-z]{1,20}))?$/i],
+    "border-top": [/^(?:(?:0|\d+(?:\.\d+)?)(?:px|pt|em)?\s+)?(?:none|solid|dashed|dotted|double)(?:\s+(?:#[\da-f]{3,8}|[a-z]{1,20}))?$/i],
+    "border-right": [/^(?:(?:0|\d+(?:\.\d+)?)(?:px|pt|em)?\s+)?(?:none|solid|dashed|dotted|double)(?:\s+(?:#[\da-f]{3,8}|[a-z]{1,20}))?$/i],
+    "border-bottom": [/^(?:(?:0|\d+(?:\.\d+)?)(?:px|pt|em)?\s+)?(?:none|solid|dashed|dotted|double)(?:\s+(?:#[\da-f]{3,8}|[a-z]{1,20}))?$/i],
+    "border-left": [/^(?:(?:0|\d+(?:\.\d+)?)(?:px|pt|em)?\s+)?(?:none|solid|dashed|dotted|double)(?:\s+(?:#[\da-f]{3,8}|[a-z]{1,20}))?$/i],
+    "border-collapse": [/^(?:collapse|separate)$/i],
+    padding: [/^(?:\d+(?:\.\d+)?(?:px|pt|em|rem|%)?\s*){1,4}$/i],
+    width: [/^(?:\d+(?:\.\d+)?(?:px|pt|em|rem|%)?|auto)$/i],
+    height: [/^(?:\d+(?:\.\d+)?(?:px|pt|em|rem|%)?|auto)$/i],
+  },
+};
+const supportHtmlOptions: sanitizeHtml.IOptions = {
+  allowedTags: [
+    "address", "b", "blockquote", "br", "caption", "col", "colgroup", "div", "em",
+    "h1", "h2", "h3", "h4", "h5", "h6", "hr", "i", "li", "ol", "p", "s",
+    "span", "strong", "sub", "sup", "table", "tbody", "td", "tfoot", "th",
+    "thead", "tr", "u", "ul",
+  ],
+  allowedAttributes: {
+    "*": ["style"],
+    table: ["border", "cellpadding", "cellspacing", "width"],
+    col: ["span", "width"],
+    colgroup: ["span", "width"],
+    td: ["colspan", "rowspan", "align", "valign", "width", "height"],
+    th: ["colspan", "rowspan", "scope", "align", "valign", "width", "height"],
+  },
+  allowedStyles: safeSupportStyles,
+};
+export function sanitizeLessonSupportText(value: string) {
+  return supportMarkupTag.test(value) ? sanitizeHtml(value, supportHtmlOptions) : value;
+}
+const lessonSummary = z.string().max(30000).transform(sanitizeLessonSupportText);
 const lesson = z.object({
   id: label, title: draftLabel, kind: z.enum(["Vídeo", "Leitura"]), duration: z.string().max(100),
-  summary: z.string().max(30000), notes: z.array(z.string().max(3000)).max(100), materials: z.array(material).max(30),
+  summary: lessonSummary, notes: z.array(z.string().max(3000)).max(100), materials: z.array(material).max(30),
   videoId: z.string().optional(),
   youtubeUrl: z.string().max(2048).transform((value, ctx) => {
     const normalized = normalizeYoutubeUrl(value);
@@ -26,7 +72,10 @@ export const contentSchema = z.object({
     maxAttempts: z.number().int().min(1).max(20).default(3),
   }).default({ requireLessons: true, passingScore: 70, maxAttempts: 3 }),
   modules: z.array(z.object({ number: label, title: draftLabel, lessons: z.array(lesson).max(100) })).max(100),
-  quiz: z.array(z.object({ prompt: draftLabel, options: z.array(draftLabel).min(2).max(10), answer: z.number().int().nonnegative() })
+  quiz: z.array(z.object({
+    prompt: draftLabel, options: z.array(draftLabel).min(2).max(10),
+    answer: z.number().int().nonnegative(), explanation: z.string().max(4000).optional(),
+  })
     .refine(q => q.answer < q.options.length, "Gabarito inválido.")).max(100),
 }).superRefine((c, ctx) => {
   const ids = c.modules.flatMap(m => m.lessons.map(l => l.id));
@@ -34,6 +83,12 @@ export const contentSchema = z.object({
   if (new Set(c.modules.map(m => m.number)).size !== c.modules.length) ctx.addIssue({ code: "custom", message: "Números dos módulos devem ser únicos." });
 });
 export type Content = z.infer<typeof contentSchema>;
+export type QuizAnswerFeedback = {
+  selectedAnswer: number;
+  correctAnswer: number;
+  isCorrect: boolean;
+  explanation: string;
+};
 export const departmentInput = z.object({ id: z.string().optional(), name: label, active: z.boolean() });
 export const personInput = z.object({
   id: z.string().optional(), name: label, email: z.string().trim().toLowerCase().email().max(254),
@@ -55,7 +110,27 @@ export function publicPerson(p: Person) {
 }
 export function safeContent(content: unknown) {
   const c = structuredClone(content) as Content;
-  return { ...c, quiz: c.quiz.map(({ answer: _, ...q }) => q) };
+  return {
+    ...c,
+    modules: c.modules.map(module => ({
+      ...module,
+      lessons: module.lessons.map(lesson => ({ ...lesson, summary: sanitizeLessonSupportText(lesson.summary) })),
+    })),
+    quiz: c.quiz.map(({ answer: _, explanation: __, ...q }) => q),
+  };
+}
+export function quizAnswerFeedback(content: Content, answers: unknown): QuizAnswerFeedback[] | null {
+  const parsed = z.array(z.number().int().nonnegative()).safeParse(answers);
+  if (!parsed.success || parsed.data.length !== content.quiz.length ||
+    parsed.data.some((answer, index) => answer >= content.quiz[index].options.length) ||
+    content.quiz.some(question => !Number.isInteger(question.answer) ||
+      question.answer < 0 || question.answer >= question.options.length)) return null;
+  return content.quiz.map((question, index) => ({
+    selectedAnswer: parsed.data[index],
+    correctAnswer: question.answer,
+    isCorrect: parsed.data[index] === question.answer,
+    explanation: question.explanation?.trim() ?? "",
+  }));
 }
 export function grade(content: Content, answers: unknown) {
   const a = z.array(z.number().int().nonnegative()).parse(answers);

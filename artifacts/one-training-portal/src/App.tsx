@@ -8,7 +8,7 @@ import { ErrorBoundary } from '@/components/error-boundary';
 import NotFound from '@/pages/not-found';
 import './App.css';
 import type { Person, PortalState } from './portalTypes';
-import { errorMessage, sessionKey, stateKey, useLogin, usePortalState, useSession } from './lib/portal';
+import { errorMessage, sessionKey, stateKey, useLogin, usePortalState, useSession, useVerifyLogin } from './lib/portal';
 import { ErrorBlock, LoadingBlock } from './shell';
 import { PortalLogo } from './components/PortalLogo';
 import { PortalActivity } from './components/PortalActivity';
@@ -91,14 +91,16 @@ function LoginPage({ recovery = false }: { recovery?: boolean }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [resetCode, setResetCode] = useState('');
+  const [loginCode, setLoginCode] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [role, setRole] = useState<'learner' | 'admin'>('learner');
-  const [step, setStep] = useState<'login' | 'request' | 'verify' | 'reset'>(() => recoveryLink ? 'verify' : 'login');
+  const [step, setStep] = useState<'login' | 'login-verify' | 'request' | 'verify' | 'reset'>(() => recoveryLink ? 'verify' : 'login');
   const [err, setErr] = useState('');
   const [notice, setNotice] = useState(() => recoveryLink ? 'Informe seu e-mail corporativo e o código recebido para continuar.' : '');
   const login = useLogin();
+  const verifyLogin = useVerifyLogin();
   const requestReset = useMutation({ mutationFn: (input: { email: string }) => requestPortalPasswordReset(input) });
   const verifyReset = useMutation({ mutationFn: (input: { email: string; code: string }) => verifyPortalPasswordReset(input) });
   const completeReset = useMutation({ mutationFn: (input: { email: string; code: string; newPassword: string }) => completePortalPasswordReset(input) });
@@ -115,7 +117,7 @@ function LoginPage({ recovery = false }: { recovery?: boolean }) {
   const startReset = () => { setStep('request'); setErr(''); setNotice(''); };
   const backToLogin = () => {
     if (recoveryLink) window.history.replaceState(window.history.state, '', window.location.pathname);
-    setStep('login'); setErr(''); setNotice(''); setResetCode(''); setNewPassword(''); setConfirmPassword('');
+    setStep('login'); setErr(''); setNotice(''); setPassword(''); setResetCode(''); setLoginCode(''); setNewPassword(''); setConfirmPassword('');
     navigate('/login');
   };
   const submit = (e: FormEvent) => {
@@ -123,8 +125,32 @@ function LoginPage({ recovery = false }: { recovery?: boolean }) {
     if (!normalizedEmail || !password) return setErr('Informe e-mail e senha.');
     setErr('');
     login.mutate({ email: normalizedEmail, password, role }, {
-      onSuccess: (person) => { if (!person) setErr('Credenciais inválidas.'); else navigate(person.mustChangePassword ? '/change-password' : person.role === 'admin' ? '/admin' : '/'); },
+      onSuccess: () => {
+        setStep('login-verify');
+        setLoginCode('');
+        setErr('');
+        setNotice('Enviamos um código de verificação para o e-mail da sua conta. Ele expira em 10 minutos.');
+      },
       onError: (error) => setErr(errorMessage(error, 'E-mail, senha ou perfil incorretos.')),
+    });
+  };
+  const submitLoginCode = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!/^\d{8}$/.test(loginCode)) return setErr('Informe o código de oito dígitos.');
+    setErr('');
+    try {
+      const person = await verifyLogin.mutateAsync({ email: normalizedEmail, code: loginCode });
+      navigate(person.mustChangePassword ? '/change-password' : person.role === 'admin' ? '/admin' : '/');
+    } catch (error) {
+      setErr(errorMessage(error, 'O código é inválido ou expirou.'));
+    }
+  };
+  const resendLoginCode = () => {
+    setErr('');
+    setNotice('');
+    login.mutate({ email: normalizedEmail, password, role }, {
+      onSuccess: () => setNotice('Enviamos um novo código. O código anterior deixou de valer.'),
+      onError: (error) => setErr(errorMessage(error)),
     });
   };
   const submitResetRequest = async (e: FormEvent) => {
@@ -166,8 +192,8 @@ function LoginPage({ recovery = false }: { recovery?: boolean }) {
   };
   return <div className="login-page"><main className="login-card" aria-labelledby="login-title">
     <div className="brand with-logo"><PortalLogo className="portal-logo-image" /></div>
-    <h1 id="login-title">{step === 'login' ? 'Entrar no portal' : step === 'request' ? 'Recuperar senha' : step === 'verify' ? 'Verificar código' : 'Criar nova senha'}</h1>
-    <p className="login-sub">{step === 'login' ? 'Informe seu e-mail e senha e selecione o perfil cadastrado para sua conta.' : step === 'request' ? 'Informe seu e-mail corporativo para receber um código de recuperação.' : step === 'verify' ? 'Informe seu e-mail corporativo e o código de oito dígitos recebido.' : 'Escolha uma nova senha para sua conta.'}</p>
+    <h1 id="login-title">{step === 'login' ? 'Entrar no portal' : step === 'login-verify' ? 'Verificar seu acesso' : step === 'request' ? 'Recuperar senha' : step === 'verify' ? 'Verificar código' : 'Criar nova senha'}</h1>
+    <p className="login-sub">{step === 'login' ? 'Informe seu e-mail e senha e selecione o perfil cadastrado para sua conta.' : step === 'login-verify' ? 'Digite o código de oito dígitos que enviamos para o e-mail cadastrado. O código expira em 10 minutos.' : step === 'request' ? 'Informe seu e-mail corporativo para receber um código de recuperação.' : step === 'verify' ? 'Informe seu e-mail corporativo e o código de oito dígitos recebido.' : 'Escolha uma nova senha para sua conta.'}</p>
     {step === 'login' && <form onSubmit={submit} noValidate className="admin-form">
       <fieldset className="role-choice"><legend>Perfil de acesso</legend>
         <label className={role === 'learner' ? 'selected' : ''}><input type="radio" name="portal-role" value="learner" checked={role === 'learner'} onChange={() => setRole('learner')} /><span><b>Colaborador</b></span></label>
@@ -179,6 +205,14 @@ function LoginPage({ recovery = false }: { recovery?: boolean }) {
       {notice && <p className="success-message" role="status" data-testid="status-login-notice">{notice}</p>}
       <button type="submit" className="button button-primary full-button" disabled={login.isPending} data-testid="button-login"><LockKeyhole size={15} />{login.isPending ? 'Entrando...' : 'Entrar'}</button>
       <button type="button" className="text-link button-text reset-link" onClick={startReset} data-testid="link-forgot-password">Esqueceu a senha?</button>
+    </form>}
+    {step === 'login-verify' && <form onSubmit={submitLoginCode} noValidate className="admin-form">
+      {notice && <p className="success-message" role="status" data-testid="status-login-verification-notice">{notice}</p>}
+      <div className="form-field"><label htmlFor="login-code">Código de verificação</label><input id="login-code" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{8}" minLength={8} maxLength={8} value={loginCode} onChange={(e) => setLoginCode(e.target.value.replace(/\D/g, '').slice(0, 8))} required data-testid="input-login-verification-code" /></div>
+      {err && <p className="alert-message" role="alert" data-testid="status-login-error">{err}</p>}
+      <button type="submit" className="button button-primary full-button" disabled={verifyLogin.isPending} data-testid="button-verify-login">{verifyLogin.isPending ? 'Validando...' : 'Validar e entrar'}</button>
+      <button type="button" className="text-link button-text reset-link" onClick={resendLoginCode} disabled={login.isPending} data-testid="button-resend-login-code">{login.isPending ? 'Enviando...' : 'Reenviar código'}</button>
+      <button type="button" className="text-link button-text reset-link" onClick={backToLogin}>Voltar ao login</button>
     </form>}
     {step === 'request' && <form onSubmit={submitResetRequest} noValidate className="admin-form">
       <div className="form-field"><label htmlFor="reset-email">E-mail corporativo</label><input id="reset-email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required data-testid="input-reset-email" /></div>

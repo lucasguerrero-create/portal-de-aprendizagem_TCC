@@ -32,6 +32,11 @@ app.listen(port, (err) => {
   }
 
   logger.info({ port }, "Server listening");
+  void import("./lib/portal-deadline-reminders").then(({ startTrainingDeadlineReminderScheduler }) => {
+    startTrainingDeadlineReminderScheduler();
+  }).catch(() => {
+    logger.error({ phase: "training_deadline_reminder_startup" }, "Training deadline reminder scheduler could not start");
+  });
   if (process.env.NODE_ENV === "production") void logStartupProbe();
 });
 
